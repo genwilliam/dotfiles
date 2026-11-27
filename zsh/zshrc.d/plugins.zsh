@@ -7,7 +7,7 @@ plugins=(
   you-should-use
   aliases
   colored-man-pages
-  zoxide
+  # zoxide
   extract
   # fzf-tab
 )
