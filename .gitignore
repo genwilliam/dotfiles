@@ -13,21 +13,28 @@ __pycache__/
 #   zsh/zshrc.d/env.local.zsh  per-machine environment
 *.local
 *.local.*
+!/examples/*.example
 
-# Deliberate: keep stray note/todo text files out of the repository.
-# Note this also matches files such as requirements.txt, so add an explicit
-# `!path/to/file.txt` if you ever need to track one.
-*.txt
 
-# tmux plugins are installed by TPM at runtime (oh-my-tmux derives the plugin
-# directory from the config location: ~/.config/tmux/plugins, which is this
-# directory through the install.sh symlink). They are not tracked here.
-# The previous pattern was "./tmux/plugins/", which git ignores because
-# patterns starting with "./" never match anything.
-tmux/plugins/
+# Preserve local runtime data from older deployments outside Git.
+/tmux/plugins/
 
-# Neovim plugins are installed by lazy.nvim into ~/.local/share/nvim, so the
-# native package directory only exists as a placeholder. nvim/pack/.gitkeep
-# keeps the empty directory in the repository.
-nvim/pack/*
-!nvim/pack/.gitkeep
+# Machine exports, deployment state, and credentials.
+/defaults
+/.local/
+.env
+.env.*
+!.env.example
+.netrc
+.npmrc
+.pypirc
+.ssh/
+.aws/
+.gnupg/
+*.pem
+*.key
+*.p12
+*.pfx
+*.mobileconfig
+id_rsa*
+id_ed25519*

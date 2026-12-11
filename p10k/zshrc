@@ -5,7 +5,9 @@
 # completion policy, tool initialisation, the zshrc.d module order and the
 # completion-cache handling therefore stay identical across both flavours.
 #
-# install.sh links this file to ~/.zshrc when you pass --prompt p10k.
+# bootstrap.sh links this file to ~/.zshrc when you pass --prompt p10k.
+
+if (( ${+_dotfiles_zsh_started} )); then return 0; fi
 
 # 1) powerlevel10k instant prompt must be initialised before anything prints.
 #    Keep this block at the very top of the file.
@@ -14,8 +16,7 @@ if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]
 fi
 
 # 2) Tell the shared modules and Oh My Zsh which prompt to use.
-typeset -gx ZSH_PROMPT_FLAVOR="p10k"
-typeset -g ZSH_THEME="powerlevel10k/powerlevel10k"
+typeset -g +x _dotfiles_prompt_entry=p10k
 
 # 3) Reuse the shared orchestrator. `%N` is the name this file was sourced as
 #    (normally the ~/.zshrc symlink) and `:A` resolves that symlink, so the
@@ -27,7 +28,7 @@ if [[ -r "$_p10k_orchestrator" ]]; then
   source "$_p10k_orchestrator"
 else
   print -u2 "zsh: shared orchestrator not found at $_p10k_orchestrator"
-  print -u2 "zsh: is ~/.zshrc still the symlink created by ./install.sh --prompt p10k ?"
+  print -u2 "zsh: is ~/.zshrc still the symlink created by ./bootstrap.sh --prompt p10k ?"
 fi
 
 unset _p10k_self _p10k_orchestrator

@@ -96,4 +96,4 @@ docker-compose.override.yml
 
 *.pid
 *.seed
-*.lock
+# Track dependency lockfiles. Ignore application-specific locks per project.

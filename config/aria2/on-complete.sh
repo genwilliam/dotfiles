@@ -1,27 +1,17 @@
 #!/bin/bash
 set -euo pipefail
 
-# aria2 callback parameters：
-# $1 = GID
-# $2 = files number
-# $3 = first file path (if multiple files, this is the first one; if single file, this is the only one)q
-FILE_PATH="${3:-}"
-
-# Exit directly with empty parameters
-[ -z "$FILE_PATH" ] && exit 0
-
-# BT may appear in directory/temporary state, skip the directory here
-[ -d "$FILE_PATH" ] && exit 0
-
-DOWNLOADS="$HOME/Downloads"
-
-# if the file is not in ~/Downloads, do nothing (safety check to avoid moving files from other locations)
-case "$FILE_PATH" in
-  "$DOWNLOADS"/*) ;;
+# aria2 supplies GID, file count, and the first file path.
+FILE_PATH=${3:-}
+[[ -f "$FILE_PATH" && ! -L "$FILE_PATH" ]] || exit 0
+DOWNLOADS=$(cd -P -- "$HOME/Downloads" && pwd) || exit 1
+parent=$(cd -P -- "${FILE_PATH%/*}" && pwd) || exit 1
+case "$parent/" in
+  "$DOWNLOADS/"*) ;;
   *) exit 0 ;;
 esac
-
-FILE_NAME="$(basename "$FILE_PATH")"
+FILE_NAME=${FILE_PATH##*/}
+FILE_PATH="$parent/$FILE_NAME"
 EXT="${FILE_NAME##*.}"
 EXT_LC="$(printf '%s' "$EXT" | tr '[:upper:]' '[:lower:]')"
 
@@ -63,27 +53,20 @@ esac
 # If the file extension does not match any category, do nothing and leave it in the root of ~/Downloads
 [ -z "$dest_dir" ] && exit 0
 
+# Leave already categorized files in place and refuse redirected categories.
+[[ "$parent" != "$dest_dir" && ! -L "$dest_dir" ]] || exit 0
 mkdir -p "$dest_dir"
-
-# If a file with the same name already exists in the destination directory, append a timestamp to the filename to avoid overwriting.
 target="$dest_dir/$FILE_NAME"
-if [ -e "$target" ]; then
-  base="${FILE_NAME%.*}"
-  suffix=""
-  if [ "$base" != "$FILE_NAME" ]; then
-    suffix=".${FILE_NAME##*.}"
-  fi
-  ts="$(date '+%Y%m%d-%H%M%S')"
-  target="$dest_dir/${base}-${ts}${suffix}"
+if [[ -e "$target" || -L "$target" ]]; then
+  stamp=$(date '+%Y%m%d-%H%M%S')
+  target="$dest_dir/${FILE_NAME%.*}-$stamp.${FILE_NAME##*.}"
 fi
+[[ ! -e "$target" && ! -L "$target" ]] || exit 1
+mv -hn "$FILE_PATH" "$target"
+[[ ! -e "$FILE_PATH" && ! -L "$FILE_PATH" ]] || exit 1
 
-# Move the file to the target directory
-mv "$FILE_PATH" "$target"
-
-# Create a symbolic link in the original location pointing to the new location, so that if there are any applications still referencing the old path, they can still find the file. This is optional and can be removed if you prefer to just move the file without leaving a link.
-ln -sf "$target" "$FILE_PATH"
-
-# In case there are applications that still reference the old path and may have issues with the symbolic link, we can set a timer to remove the symbolic link after a certain period (e.g., 3 minutes). This allows enough time for most applications to update their references to the new location, while ensuring that we don't leave broken links indefinitely.
+# Existing download clients can follow the old path for three minutes.
+ln -sh "$target" "$FILE_PATH"
 (
   sleep 180
   if [ -L "$FILE_PATH" ]; then

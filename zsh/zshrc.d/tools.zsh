@@ -9,13 +9,6 @@ if [[ "${ZSH_PROMPT_FLAVOR:-starship}" == "starship" ]] && command -v starship >
 fi
 # starship end
 
-# direnv begin
-# Load direnv hook if installed (allows per-project envrc)
-# if command -v direnv >/dev/null 2>&1; then
-#   eval "$(direnv hook zsh)"
-# fi
-# direnv end
-
 # thefuck begin (lazy, no .zshrc changes)
 # I use uv install thefuck: `uv tool install --python 3.11 thefuck`
 if command -v thefuck >/dev/null 2>&1; then
@@ -35,36 +28,54 @@ export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 # exposes a binary path only; it does not activate NVM or set NVM_BIN.
 typeset -gT -U PATH path
 
-if [[ -d "$NVM_DIR/versions/node" ]]; then
+if [[ -d "$NVM_DIR/versions/node" || -r "$NVM_DIR/alias/default" ]]; then
   typeset -a _nvm_node_dirs=()
-  typeset _nvm_default=""
+  typeset _nvm_default="" _nvm_requested="" _nvm_dir="" _nvm_selected=""
+  typeset -i _nvm_lts=0
 
   if [[ -r "$NVM_DIR/alias/default" ]]; then
-    _nvm_default="$(<"$NVM_DIR/alias/default")"
-    _nvm_default="${_nvm_default//$'\r'/}"
-    _nvm_default="${_nvm_default//$'\n'/}"
+    _nvm_requested="$(<"$NVM_DIR/alias/default")"
+    _nvm_requested="${_nvm_requested//$'\r'/}"
+    _nvm_default="$_nvm_requested"
 
-    # Exact versions and major aliases can be resolved without nvm.sh.
-    if [[ "$_nvm_default" == v<->.* ]]; then
-      _nvm_node_dirs=("$NVM_DIR/versions/node/$_nvm_default"(N/))
-    elif [[ "$_nvm_default" == <-> ]]; then
-      _nvm_node_dirs=("$NVM_DIR/versions/node/v${_nvm_default}."*(Nn/))
+    # NVM records its latest LTS name in a file literally named "*".
+    if [[ "$_nvm_default" == 'lts/*' && -r "$NVM_DIR/alias/lts/*" ]]; then
+      _nvm_default="$(<"$NVM_DIR/alias/lts/*")"
+      _nvm_default="${_nvm_default//$'\r'/}"
+    fi
+    if [[ "$_nvm_default" =~ '^lts/[a-z]+$' && -r "$NVM_DIR/alias/$_nvm_default" ]]; then
+      _nvm_lts=1
+      _nvm_default="$(<"$NVM_DIR/alias/$_nvm_default")"
+      _nvm_default="${_nvm_default//$'\r'/}"
     fi
   fi
 
-  # Aliases such as "node" and "lts/*", or an unavailable default version,
-  # cannot be resolved without nvm.sh. Keep Node usable by selecting the
-  # newest installed version as a PATH fallback; this does not change NVM's
-  # default alias or the project's selected version.
-  if (( ${#_nvm_node_dirs[@]} == 0 )); then
+  _nvm_default="${_nvm_default#v}"
+  if [[ "$_nvm_default" == <->.<->.<-> ]]; then
+    _nvm_node_dirs=("$NVM_DIR/versions/node/v$_nvm_default"(N/))
+    # The LTS cache can point at a patch that has yet to be installed.
+    if (( _nvm_lts )) && [[ ! -x "$NVM_DIR/versions/node/v$_nvm_default/bin/node" ]]; then
+      _nvm_node_dirs=("$NVM_DIR/versions/node/v${_nvm_default%%.*}."*(Nn/))
+    fi
+  elif [[ "$_nvm_default" == <-> || "$_nvm_default" == <->.<-> ]]; then
+    _nvm_node_dirs=("$NVM_DIR/versions/node/v${_nvm_default}."*(Nn/))
+  elif [[ -z "$_nvm_requested" || "$_nvm_requested" == node || "$_nvm_requested" == stable ]]; then
     _nvm_node_dirs=("$NVM_DIR/versions/node/"v*(Nn/))
   fi
 
-  if (( ${#_nvm_node_dirs[@]} > 0 )) && [[ -d "${_nvm_node_dirs[-1]}/bin" ]]; then
-    path=("${_nvm_node_dirs[-1]}/bin" $path)
+  for _nvm_dir in "${(@Oa)_nvm_node_dirs}"; do
+    if [[ -x "$_nvm_dir/bin/node" ]]; then
+      _nvm_selected="$_nvm_dir/bin"
+      path=("$_nvm_selected" $path)
+      break
+    fi
+  done
+
+  if [[ -z "$_nvm_selected" && -n "$_nvm_requested" ]]; then
+    print -ru2 -- "nvm: no installed Node version matches default '$_nvm_requested'; run nvm install or nvm use with the desired version"
   fi
 
-  unset _nvm_default _nvm_node_dirs
+  unset _nvm_default _nvm_requested _nvm_dir _nvm_selected _nvm_lts _nvm_node_dirs
 fi
 
 # Load the full NVM implementation only when version management is requested.
@@ -74,23 +85,18 @@ nvm() {
 
   if [[ -s "$NVM_DIR/nvm.sh" ]]; then
     nvm_script="$NVM_DIR/nvm.sh"
-  elif [[ -s "/opt/homebrew/opt/nvm/nvm.sh" ]]; then
-    nvm_script="/opt/homebrew/opt/nvm/nvm.sh"
-  elif [[ -s "/usr/local/opt/nvm/nvm.sh" ]]; then
-    nvm_script="/usr/local/opt/nvm/nvm.sh"
+  elif [[ -n ${HOMEBREW_PREFIX:-} && -s "$HOMEBREW_PREFIX/opt/nvm/nvm.sh" ]]; then
+    nvm_script="$HOMEBREW_PREFIX/opt/nvm/nvm.sh"
   else
     print -u2 "nvm: nvm.sh not found; checked NVM_DIR=$NVM_DIR and Homebrew paths"
     return 127
   fi
 
-  # nvm.sh replaces this wrapper with the real nvm function.
-  if ! source "$nvm_script"; then
+  # Check that sourcing replaced the wrapper before calling it again.
+  local wrapper=${functions[nvm]}
+  if ! source "$nvm_script" || [[ ${functions[nvm]:-} == "$wrapper" || -z ${functions[nvm]:-} ]]; then
+    functions[nvm]=$wrapper
     print -u2 "nvm: failed to load $nvm_script"
-    return 127
-  fi
-
-  if (( ! $+functions[nvm] )); then
-    print -u2 "nvm: $nvm_script loaded without defining nvm"
     return 127
   fi
 
@@ -146,14 +152,14 @@ if [[ "$NVM_AUTO_USE" == 1 ]]; then
     # installing the requested version, run `nvm use` explicitly to retry.
     if [[ "$nvmrc" == "$_NVM_AUTO_USE_FAILED_FILE" &&
           "$nvmrc_value" == "$_NVM_AUTO_USE_FAILED_VALUE" ]]; then
-      return 1
+      return 0
     fi
 
     if ! nvm use --silent >/dev/null; then
       print -u2 "nvm: failed to use version from $nvmrc"
       _NVM_AUTO_USE_FAILED_FILE="$nvmrc"
       _NVM_AUTO_USE_FAILED_VALUE="$nvmrc_value"
-      return 1
+      return 0
     fi
 
     _NVM_AUTO_USE_FILE="$nvmrc"
@@ -173,23 +179,23 @@ fi
 # mise begin
 if command -v mise >/dev/null 2>&1; then
   mise() {
+    local activation wrapper=${functions[mise]}
+    activation=$(command mise activate zsh) || return
     unfunction mise
-    eval "$(command mise activate zsh)"
+    if ! eval "$activation"; then
+      functions[mise]=$wrapper
+      return 1
+    fi
     mise "$@"
   }
 fi
 # mise end
 
-# android begin
-# export ANDROID_HOME=$HOME/Developer/tools/Android/sdk
-# export ANDROID_SDK_ROOT=$ANDROID_HOME
-
-# typeset -gU path
-# path=(
-#   $ANDROID_HOME/cmdline-tools/latest/bin
-#   $ANDROID_HOME/platform-tools
-#   $ANDROID_HOME/emulator
-#   $path
-# )
-# export PATH
-# android end
+# Keep navigation and fzf bindings available on a shell-only install.
+if [[ ! -r "$ZSH/oh-my-zsh.sh" ]]; then
+  if (( $+commands[zoxide] )); then eval "$(zoxide init zsh)"; fi
+  if (( $+commands[fzf] )); then
+    if _fzf_init=$(fzf --zsh 2>/dev/null); then eval "$_fzf_init"; fi
+    unset _fzf_init
+  fi
+fi

@@ -1,12 +1,4 @@
-# Allow private/local config
-# Private config for sensitive info (e.g. GitHub token)
-[include]
-  path = ~/.gitconfig.local
-
 [core]
-  # Use VS Code as default editor
-  editor = code --wait
-
   # Global gitignore file
   excludesfile = ~/.gitignore_global
 
@@ -47,7 +39,7 @@
 
 # Auto-correct mistyped git commands
 [help]
-    autocorrect = 1
+    autocorrect = prompt
 
 # Handle whitespace when applying patches
 [apply]
@@ -75,3 +67,6 @@
   st = status -sb
   contributors = shortlog -sn
   whoami = config user.email
+
+[include]
+  path = ~/.gitconfig.local

@@ -1,0 +1,4 @@
+# Copy to Brewfile.local and review any third-party packages first.
+# cask_args appdir: File.join(Dir.home, "Applications"), "require-sha": true
+# tap "owner/tap"
+# cask "owner/tap/application"

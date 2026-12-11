@@ -1,4 +1,2 @@
-# zsh environment configuration
-# this file is sourced for all zsh instances, including non-interactive ones
-# keep this file minimal to avoid side effects in scripts/ssh/scp contexts
-export LANG=en_US.UTF-8
+# Non-interactive shells should only inherit environment defaults.
+export LANG="${LANG:-en_US.UTF-8}"

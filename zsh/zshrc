@@ -1,93 +1,58 @@
-# Interactive shell configuration (starship flavour).
-#
-# This file is an *orchestrator*: it picks the cache locations, loads the
-# zshrc.d modules in the documented order, and bootstraps Oh My Zsh.
-#
-# PATH is owned by .zprofile -- do not add PATH entries here.
-#
-# There are two prompt flavours, and exactly one of them is linked to ~/.zshrc
-# by install.sh (--prompt starship | p10k):
-#   * zsh/zshrc   (this file) -- starship, config in config/starship.toml
-#   * p10k/zshrc              -- powerlevel10k, config in p10k/p10k.zsh
-# Both source the shared ~/.zshrc.d modules, so aliases/completion/tools stay
-# identical regardless of the prompt.
+if (( ${+_dotfiles_zsh_started} )); then return 0; fi
+typeset -g _dotfiles_zsh_started=1
+typeset -gU path fpath
+# Login shells already sourced this via .zprofile.
+if [[ ! -o login ]]; then
+  source "${${(%):-%N}:A:h}/zprofile"
+fi
 
 export ZSH="$HOME/.oh-my-zsh"
 export ZSHRC_D="$HOME/.zshrc.d"
+# The selected startup file chooses the prompt for each shell.
+typeset -g +x ZSH_PROMPT_FLAVOR="${_dotfiles_prompt_entry:-starship}"
+unset _dotfiles_prompt_entry
+typeset -g +x ZSH_THEME=
+if [[ "$ZSH_PROMPT_FLAVOR" == p10k ]]; then
+  ZSH_THEME=powerlevel10k/powerlevel10k
+fi
+zstyle ':omz:update' mode disabled
 
-# Which prompt is active; the shared modules read this (see zshrc.d/tools.zsh).
-# The p10k wrapper (p10k/zshrc) presets it to "p10k" before sourcing this file,
-# so only default it here. Switching flavour takes effect in a new shell.
-: "${ZSH_PROMPT_FLAVOR:=starship}"
-export ZSH_PROMPT_FLAVOR
-
-# Starship renders the prompt, so no Oh My Zsh theme is loaded. The p10k
-# wrapper presets ZSH_THEME; keep whatever it set.
-: "${ZSH_THEME:=}"
-
-DISABLE_AUTO_UPDATE="true"
-ZSH_DISABLE_COMPFIX="true"
-
-: "${XDG_CACHE_HOME:=$HOME/.cache}"
-
-export ZSH_CACHE_DIR="${ZSH_CACHE_DIR:-$XDG_CACHE_HOME/oh-my-zsh}"
-export ZSH_COMPDUMP="${ZSH_COMPDUMP:-$XDG_CACHE_HOME/zsh/.zcompdump-${HOST%%.*}-${ZSH_VERSION}}"
-
-mkdir -p "$ZSH_CACHE_DIR" "${ZSH_COMPDUMP:h}"
-
-# Keep path/fpath unique so that re-sourcing ~/.zshrc does not grow them and
-# force compinit to rebuild the completion dump.
-typeset -gU path fpath
-
-# Optional startup profiling, see zsh/zshrc.d/README.md:
-#   ZSH_STARTUP_PROFILE=1 zsh -i -c exit
-# Prints one "zsh-startup <ms> <module>" line per sourced module, on stderr.
-typeset -g _zsh_profile=0
-if [[ -n "${ZSH_STARTUP_PROFILE:-}" ]] && zmodload zsh/datetime 2>/dev/null; then
-  _zsh_profile=1
+export ZSH_CACHE_DIR="${ZSH_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/oh-my-zsh}"
+export ZSH_COMPDUMP="${ZSH_COMPDUMP:-${XDG_CACHE_HOME:-$HOME/.cache}/zsh/.zcompdump-${HOST%%.*}-$ZSH_VERSION}"
+if [[ ! -d "$ZSH_CACHE_DIR" || ! -d "${ZSH_COMPDUMP:h}" ]]; then
+  (umask 077; mkdir -p "$ZSH_CACHE_DIR" "${ZSH_COMPDUMP:h}")
 fi
 
-source_if_readable() {
-  local _rc=0
+: "${HISTFILE:=$HOME/.zsh_history}"
+: "${HISTSIZE:=50000}"
+: "${SAVEHIST:=10000}"
+setopt extendedhistory sharehistory histignorealldups histignorespace
 
-  if [[ ! -r "$1" ]]; then
-    return 0
+# Profile individual files only when requested.
+_dotfiles_source() {
+  [[ -r "$1" ]] || return 0
+  if [[ -n ${ZSH_STARTUP_PROFILE:-} ]] && zmodload zsh/datetime 2>/dev/null; then
+    local start=$EPOCHREALTIME result=0
+    source "$1" || result=$?
+    printf 'zsh-startup %6.1fms %s\n' $(( (EPOCHREALTIME - start) * 1000 )) "${1:t}" >&2
+    return "$result"
   fi
-
-  if (( _zsh_profile )); then
-    local _t0=$EPOCHREALTIME
-    source "$1" || _rc=$?
-    printf 'zsh-startup %6.1fms %s\n' \
-      $(( (EPOCHREALTIME - _t0) * 1000 )) "${1:t}" >&2
-    return $_rc
-  fi
-
-  source "$1" || _rc=$?
-  return $_rc
+  source "$1"
 }
 
-source_modules() {
-  local file
-
-  for file in "$@"; do
-    source_if_readable "$ZSHRC_D/$file"
-  done
-}
-
-# Pre-Oh-My-Zsh: environment variables and the plugins=(...) list.
-source_modules \
-  env.zsh \
-  env.local.zsh \
-  plugins.zsh
+_dotfiles_source "$ZSHRC_D/env.zsh"
+_dotfiles_source "$ZSHRC_D/env.local.zsh"
+_dotfiles_source "$HOME/.zshrc.local"
+_dotfiles_source "$ZSHRC_D/plugins.zsh"
 
 if [[ -r "$ZSH/oh-my-zsh.sh" ]]; then
   source "$ZSH/oh-my-zsh.sh"
-else
-  print -u2 "zsh: Oh My Zsh not found at $ZSH/oh-my-zsh.sh -- run ./install.sh, or set ZSH to your installation"
+elif [[ "$ZSH_PROMPT_FLAVOR" == p10k ]]; then
+  PROMPT='%n@%m %~ %# '
 fi
 
-# Post-Oh-My-Zsh: aliases, completion policy, tool initialisation.
-source_modules \
-  aliases.zsh \
-  completion.zsh \
-  tools.zsh
+for _module in aliases completion tools; do
+  _dotfiles_source "$ZSHRC_D/$_module.zsh"
+done
+unset _module
+unfunction _dotfiles_source

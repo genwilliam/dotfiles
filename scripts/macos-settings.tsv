@@ -1,0 +1,77 @@
+# Format: Group|User preference domain|Key|Type|Value
+# Sign out and back in to check applied or restored settings. See README.md for recovery.
+
+# Finder
+# Show the folder hierarchy in a path bar at the bottom of Finder windows.
+Finder|com.apple.finder|ShowPathbar|bool|true
+# Use Icon View (icnv) by default. Folders with saved view settings keep their own view.
+Finder|com.apple.finder|FXPreferredViewStyle|string|icnv
+# Start Finder searches in the current folder (SCcf).
+Finder|com.apple.finder|FXDefaultSearchScope|string|SCcf
+# Put folders before files when sorting a Finder window by name.
+Finder|com.apple.finder|_FXSortFoldersFirst|bool|true
+# Show filename extensions in Finder, for example report.pdf.
+Finder|NSGlobalDomain|AppleShowAllExtensions|bool|true
+# Open new Finder windows in the current user's Home folder (PfHm).
+Finder|com.apple.finder|NewWindowTarget|string|PfHm
+
+# Desktop and volumes
+# Hide internal disk icons on the desktop.
+Desktop|com.apple.finder|ShowHardDrivesOnDesktop|bool|false
+# Show connected external drive icons on the desktop.
+Desktop|com.apple.finder|ShowExternalHardDrivesOnDesktop|bool|true
+# Skip writing new Finder folder metadata (.DS_Store) on USB volumes.
+Desktop|com.apple.desktopservices|DSDontWriteUSBStores|bool|true
+# Skip writing new Finder folder metadata (.DS_Store) on network shares.
+Desktop|com.apple.desktopservices|DSDontWriteNetworkStores|bool|true
+
+# Dock
+# Put the Dock along the bottom edge of the screen.
+Dock|com.apple.dock|orientation|string|bottom
+# Enlarge Dock icons as the pointer passes over them.
+Dock|com.apple.dock|magnification|bool|true
+# Set the magnified Dock icon size to 67.
+Dock|com.apple.dock|largesize|int|67
+# Minimize a window into its application's Dock icon.
+Dock|com.apple.dock|minimize-to-application|bool|true
+
+# Window management and hot corners
+# Group windows from the same application in Mission Control.
+Window Management|com.apple.dock|expose-group-apps|bool|true
+# Top left opens Mission Control (2). A modifier of 0 means no key is required.
+Window Management|com.apple.dock|wvous-tl-corner|int|2
+Window Management|com.apple.dock|wvous-tl-modifier|int|0
+# Top right starts the screen saver (5), with no modifier key.
+Window Management|com.apple.dock|wvous-tr-corner|int|5
+Window Management|com.apple.dock|wvous-tr-modifier|int|0
+# Bottom left moves windows aside to show the desktop (4), with no modifier key.
+Window Management|com.apple.dock|wvous-bl-corner|int|4
+Window Management|com.apple.dock|wvous-bl-modifier|int|0
+# Bottom right locks the screen (13), with no modifier key.
+Window Management|com.apple.dock|wvous-br-corner|int|13
+Window Management|com.apple.dock|wvous-br-modifier|int|0
+
+# Keyboard
+# Use Tab and Shift–Tab to move focus between supported controls.
+# macOS 15 uses 2 to enable keyboard navigation. Older releases used 3.
+Keyboard|NSGlobalDomain|AppleKeyboardUIMode|int|2
+
+# Built-in trackpad
+# Tap once to click without pressing down on the trackpad.
+Trackpad|com.apple.AppleMultitouchTrackpad|Clicking|bool|true
+# Drag windows or items by moving three fingers together.
+Trackpad|com.apple.AppleMultitouchTrackpad|TrackpadThreeFingerDrag|bool|true
+# Enable secondary click to open context menus.
+Trackpad|com.apple.AppleMultitouchTrackpad|TrackpadRightClick|bool|true
+
+# Bluetooth trackpad
+# Enable tap to click on a connected Bluetooth trackpad.
+Trackpad|com.apple.driver.AppleBluetoothMultitouch.trackpad|Clicking|bool|true
+# Enable three-finger drag on a connected Bluetooth trackpad.
+Trackpad|com.apple.driver.AppleBluetoothMultitouch.trackpad|TrackpadThreeFingerDrag|bool|true
+# Enable secondary click on a connected Bluetooth trackpad.
+Trackpad|com.apple.driver.AppleBluetoothMultitouch.trackpad|TrackpadRightClick|bool|true
+
+# Menu bar
+# Display the day of the week next to the menu bar clock.
+Menu Bar|com.apple.menuextra.clock|ShowDayOfWeek|bool|true

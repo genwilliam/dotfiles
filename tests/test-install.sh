@@ -1,439 +1,501 @@
-#!/usr/bin/env bash
-#
-# tests/test-install.sh -- regression tests for install.sh and bootstrap.sh.
-#
-# Runs entirely inside a temporary directory: a fresh-clone-like copy of the
-# repository plus a throwaway $HOME. Your real home directory and your real
-# dotfiles are never touched, and no network access is needed (everything runs
-# with --link-only / --print-map).
-#
-# Usage: ./tests/test-install.sh
-# Exit status: 0 = all tests passed, 1 = at least one failure.
+#!/bin/bash
+set -euo pipefail
 
-set -Eeuo pipefail
+repo=$(cd -P -- "${BASH_SOURCE[0]%/*}/.." && pwd)
+fixture=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-test.XXXXXXXX")
+fixture=$(cd -P "$fixture" && pwd)
+trap 'rm -rf "$fixture"' EXIT
+mkdir "$fixture/home with spaces" "$fixture/mock" "$fixture/prefs" "$fixture/repo with spaces"
+# Copy only deployable inputs so shell activation cannot modify checkout files.
+cp -R "$repo"/{bootstrap.sh,install.sh,reset.sh,scripts,zsh,p10k,config,git,editorconfig,Brewfile,Brewfile.optional,bin} \
+  "$fixture/repo with spaces"
+bootstrap="$fixture/repo with spaces/bootstrap.sh"
+export HOME="$fixture/home with spaces" FIXTURE="$fixture"
+unset ZDOTDIR TERM_PROGRAM XDG_CONFIG_HOME XDG_CACHE_HOME HOMEBREW_PREFIX GOBIN GOPATH NVM_DIR
+export PATH="$fixture/mock:/usr/bin:/bin:/usr/sbin:/sbin"
+state="$HOME/.local/state/dotfiles"
+output="$fixture/output"
+cd "$fixture"
 
-TEST_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SOURCE_REPO="$(cd -- "$TEST_DIR/.." && pwd)"
-
-PASSED=0
-FAILED=0
-
-pass() {
-  PASSED=$(( PASSED + 1 ))
-  printf '  ok   %s\n' "$1"
+fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+snapshot_id() { sed -n 's/^.*snapshot ID: //p' "$output"; }
+reject() {
+  if "$@" >"$output" 2>&1; then fail "unexpected success: $*"; fi
 }
+no_path() { [[ ! -e "$1" && ! -L "$1" ]] || fail "unexpected path: $1"; }
 
-fail() {
-  FAILED=$(( FAILED + 1 ))
-  printf '  FAIL %s\n' "$1"
-}
-
-section() {
-  printf '\n== %s\n' "$1"
-}
-
-cleanup() {
-  if [[ -n "${WORK_DIR:-}" && -d "$WORK_DIR" && "$KEEP" -eq 0 ]]; then
-    rm -rf -- "$WORK_DIR"
+cat > "$fixture/mock/ln" <<'MOCK'
+#!/bin/bash
+if [[ -e "$FIXTURE/fail-link" && "${@: -1}" == "$HOME/.gitconfig" ]]; then
+  exit 1
+fi
+exec /bin/ln "$@"
+MOCK
+cat > "$fixture/mock/mkdir" <<'MOCK'
+#!/bin/bash
+if [[ ${WAIT_BEFORE_LOCK:-} == 1 && "${@: -1}" == "$HOME/.local/state/dotfiles/lock" ]]; then
+  : > "$FIXTURE/lock-paused"
+  for ((attempt=0; attempt<250; attempt++)); do
+    if [[ -f "$FIXTURE/lock-continue" ]]; then break; fi
+    /bin/sleep 0.02
+  done
+  [[ -f "$FIXTURE/lock-continue" ]] || exit 1
+fi
+exec /bin/mkdir "$@"
+MOCK
+cat > "$fixture/mock/sw_vers" <<'MOCK'
+#!/bin/bash
+echo 15.7.3
+MOCK
+cat > "$fixture/mock/brew" <<'MOCK'
+#!/bin/bash
+if [[ "$1" == shellenv ]]; then
+  printf 'export HOMEBREW_PREFIX=%q\n' "$FIXTURE"
+  exit
+fi
+printf '%s\n' "$*" >> "$FIXTURE/brew.calls"
+if [[ "$1 $2" == 'bundle install' && "${*: -1}" == */Brewfile ]]; then
+  cp "$FIXTURE/nvim-stub" "$FIXTURE/mock/nvim"
+fi
+MOCK
+cat > "$fixture/mock/git" <<'MOCK'
+#!/bin/bash
+set -e
+if [[ "$1" == config || "$1" == rev-parse ]]; then exec /usr/bin/git "$@"; fi
+if [[ "$1" == -C ]]; then
+  if [[ -n "${GIT_DIR+x}${GIT_WORK_TREE+x}${GIT_INDEX_FILE+x}${GIT_COMMON_DIR+x}" ]]; then
+    printf 'checkout command inherited repository variables\n' >&2
+    exit 1
   fi
-}
-
-# A fresh clone has none of the gitignored, machine-local, or vendored content.
-fresh_clone() {
-  local dest="$1"
-  mkdir -p "$dest"
-  tar -cf - -C "$SOURCE_REPO" \
-    --exclude='./.git' \
-    --exclude='./git/gitconfig.local' \
-    --exclude='./zsh/zshrc.d/env.local.zsh' \
-    --exclude='./tmux/plugins' \
-    --exclude='./nvim/pack/github' \
-    --exclude='./config/thefuck/__pycache__' \
-    --exclude='./defaults' \
-    --exclude='.DS_Store' \
-    . | tar -xf - -C "$dest"
-  chmod +x "$dest/install.sh" "$dest/bootstrap.sh"
-}
-
-count_backups() {
-  find "$1" -maxdepth 2 -name '*.bak.*' 2>/dev/null | wc -l | tr -d ' '
-}
-
-main() {
-  # Normalise the temp path (mktemp can emit "//" when TMPDIR ends in "/").
-  # Do NOT use `pwd -P`: install.sh resolves its own location with a logical
-  # `cd ... && pwd`, which keeps /var rather than /private/var on macOS, and the
-  # symlink-target comparisons below must agree with that.
-  WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-test.XXXXXX")"
-  WORK_DIR="$(cd -- "$WORK_DIR" && pwd)"
-  KEEP="${KEEP:-0}"
-  trap cleanup EXIT
-
-  local repo="$WORK_DIR/repo"
-  local home="$WORK_DIR/home"
-  local log="$WORK_DIR/install.log"
-
-  fresh_clone "$repo"
-  mkdir -p "$home"
-
-  printf 'dotfiles test run\n  source repo : %s\n  work dir    : %s\n' "$SOURCE_REPO" "$WORK_DIR"
-
-  # -------------------------------------------------------------------------
-  section "install.sh --print-map"
-
-  local map
-  if map="$("$repo/install.sh" --print-map 2>/dev/null)"; then
-    pass "--print-map exits 0"
-  else
-    fail "--print-map exited non-zero"
-  fi
-
-  local map_lines
-  map_lines="$(printf '%s\n' "$map" | grep -c . || true)"
-  if [[ "$map_lines" -ge 15 ]]; then
-    pass "--print-map reports $map_lines mappings"
-  else
-    fail "--print-map reported only $map_lines mappings"
-  fi
-
-  if printf '%s\n' "$map" | awk -F'\t' 'NF != 3 { exit 1 }'; then
-    pass "every mapping has three tab-separated fields"
-  else
-    fail "a mapping line does not have exactly three fields"
-  fi
-
-  local missing=0 src dest mode
-  while IFS=$'\t' read -r src dest mode; do
-    [[ -n "$src" ]] || continue
-    [[ "$mode" == "optional" ]] && continue
-    if [[ ! -e "$src" ]]; then
-      missing=$(( missing + 1 ))
-      printf '       missing source: %s\n' "$src"
+  case "$3" in
+    status)
+      if [[ -e "$2/.git/fixture-dirty" ]]; then printf ' M init.lua\n'; fi
+      exit 0
+      ;;
+    pull)
+      [[ "$4 $5" == '--ff-only --no-rebase' ]] || exit 1
+      printf '%s\n' "$2" >> "$FIXTURE/git.pulls"
+      exit 0
+      ;;
+  esac
+fi
+[[ "$1" == clone ]] || exit 1
+printf '%s\n' "$*" >> "$FIXTURE/git.calls"
+if [[ -e "$FIXTURE/fail-clone" ]]; then exit 1; fi
+dest=${@: -1}
+remote=${@: -2:1}
+mkdir -p "$dest/.git"
+printf '[remote "origin"]\n  url = %s\n' "$remote" > "$dest/.git/config"
+case "$remote" in
+  */NvChad/starter)
+    if [[ -e "$FIXTURE/fail-nvim-clone" ]]; then exit 1; fi
+    entry=init.lua
+    ;;
+  */gpakosz/.tmux.git)
+    printf 'upstream defaults\n' > "$dest/.tmux.conf.local"
+    entry=.tmux.conf
+    ;;
+  */ohmyzsh.git) entry=oh-my-zsh.sh ;;
+  */powerlevel10k.git) entry=powerlevel10k.zsh-theme ;;
+  */zsh-you-should-use.git) entry=you-should-use.plugin.zsh ;;
+  *) plugin=${remote##*/}; entry="${plugin%.git}.plugin.zsh" ;;
+esac
+: > "$dest/$entry"
+MOCK
+cat > "$fixture/mock/defaults" <<'MOCK'
+#!/bin/bash
+set -e
+file="$FIXTURE/prefs/$2/$3"
+case "$1" in
+  read-type|read)
+    if [[ ! -f "$file" ]]; then
+      printf 'The domain/default pair of (%s, %s) does not exist\n' "$2" "$3" >&2
+      exit 1
     fi
-  done <<< "$map"
-  if [[ "$missing" -eq 0 ]]; then
-    pass "every required mapping points at a file that exists"
-  else
-    fail "$missing required mapping(s) point at a missing source"
-  fi
-
-  # -------------------------------------------------------------------------
-  section "fresh install into an empty HOME"
-
-  # Pre-existing user content that must be preserved via backup.
-  printf 'USER ZSHRC\n' > "$home/.zshrc"
-  mkdir -p "$home/.config/nvim"
-  printf 'USER NVIM\n' > "$home/.config/nvim/init.lua"
-
-  if HOME="$home" "$repo/install.sh" --link-only --prompt starship >"$log" 2>&1; then
-    pass "install.sh --link-only exits 0"
-  else
-    fail "install.sh --link-only failed; last lines:"
-    tail -15 "$log" | sed 's/^/       /'
-  fi
-
-  local bad=0
-  # Re-read the map with HOME set to the test home, so the target paths match
-  # the run above (the map printed earlier used the real $HOME).
-  local home_map
-  home_map="$(HOME="$home" "$repo/install.sh" --print-map --prompt starship 2>/dev/null)"
-  while IFS=$'\t' read -r src dest mode; do
-    [[ -n "$src" && -n "$dest" ]] || continue
-    [[ "$mode" == "optional" ]] && continue
-    if [[ ! -L "$dest" ]]; then
-      bad=$(( bad + 1 ))
-      printf '       not a symlink: %s\n' "$dest"
-      continue
+    IFS= read -r type < "$file"
+    if [[ "$1" == read-type ]]; then
+      case "$type" in bool) type=boolean ;; int) type=integer ;; esac
+      printf 'Type is %s\n' "$type"
+    else
+      tail -n +2 "$file"
+      printf '\n'
     fi
-    local actual
-    actual="$(readlink "$dest")"
-    if [[ "$actual" != "$src" ]]; then
-      bad=$(( bad + 1 ))
-      printf '       wrong target: %s -> %s (expected %s)\n' "$dest" "$actual" "$src"
-    fi
-  done <<< "$home_map"
+    ;;
+  write)
+    [[ ! -e "$FIXTURE/fail-defaults" ]] || exit 1
+    mkdir -p "${file%/*}"
+    printf '%s\n%s' "${4#-}" "$5" > "$file"
+    printf 'write %s\n' "$file" >> "$FIXTURE/defaults.calls"
+    ;;
+  delete)
+    unlink "$file"
+    printf 'delete %s\n' "$file" >> "$FIXTURE/defaults.calls"
+    ;;
+  *) exit 1 ;;
+esac
+MOCK
+printf '#!/bin/bash\nexit 0\n' > "$fixture/mock/tmux"
+cp "$fixture/mock/tmux" "$fixture/nvim-stub"
+chmod +x "$fixture"/mock/* "$fixture/nvim-stub"
 
-  if [[ "$bad" -eq 0 ]]; then
-    pass "every required mapping is a symlink to its repository source"
-  else
-    fail "$bad mapping(s) were not installed correctly"
-  fi
+"$bootstrap" install --modules all --dry-run >"$output" 2>&1
+no_path "$HOME/.local"
+no_path "$fixture/brew.calls"
+no_path "$fixture/git.calls"
+no_path "$fixture/defaults.calls"
 
-  if [[ -L "$home/.local/bin/adminrun" ]]; then
-    pass "bin/local/adminrun is linked into ~/.local/bin"
-  else
-    fail "bin/local/adminrun was not linked"
-  fi
+# The real tools are outside the fixture PATH. An apps-only install stops
+# before cloning or changing config. Brew can supply the missing tool first.
+installer="$fixture/repo with spaces/install.sh"
+reject "$installer" --modules apps
+grep -q 'missing tools for selected app configurations: nvim' "$output"
+no_path "$fixture/git.calls"
+no_path "$HOME/.config"
+mkdir "$fixture/links-home"
+HOME="$fixture/links-home" "$installer" --modules editorconfig,aria2 >"$output" 2>&1
+[[ -L "$fixture/links-home/.editorconfig" && -L "$fixture/links-home/.config/aria2" ]]
+no_path "$fixture/links-home/.config/nvim"
+no_path "$fixture/links-home/.config/tmux"
+no_path "$fixture/git.calls"
+no_path "$fixture/brew.calls"
+mkdir "$fixture/tmux-home"
+HOME="$fixture/tmux-home" "$installer" --modules tmux >"$output" 2>&1
+[[ -f "$fixture/tmux-home/.config/tmux/tmux.conf.local" ]]
+no_path "$fixture/tmux-home/.config/nvim"
+no_path "$fixture/tmux-home/.editorconfig"
+HOME="$fixture/tmux-home" "$installer" update --modules tmux --dry-run >"$output" 2>&1
+grep -q 'update Git checkout' "$output"
+no_path "$fixture/git.pulls"
+mkdir "$fixture/other-repo"
+/usr/bin/git -C "$fixture/other-repo" init -q
+(
+  export HOME="$fixture/tmux-home"
+  export GIT_DIR="$fixture/other-repo/.git" GIT_WORK_TREE="$fixture/other-repo"
+  export GIT_INDEX_FILE="$fixture/other-repo/.git/index" GIT_COMMON_DIR="$GIT_DIR"
+  "$installer" update --modules tmux >"$output" 2>&1
+  [[ "$GIT_DIR" == "$fixture/other-repo/.git" ]]
+)
+[[ $(cat "$fixture/git.pulls") == "$fixture/tmux-home/.config/tmux/.tmux" ]]
+no_path "$fixture/brew.calls"
 
-  if [[ -x "$home/.local/bin/adminrun" ]]; then
-    pass "the linked adminrun is executable"
-  else
-    fail "the linked adminrun is not executable"
-  fi
+mkdir "$fixture/brew-home"
+HOME="$fixture/brew-home" "$installer" --modules brew,apps >"$output" 2>&1
+[[ -f "$fixture/brew-home/.config/nvim/init.lua" ]]
+[[ -f "$fixture/brew-home/.config/tmux/tmux.conf.local" ]]
 
-  if find "$home/.local/bin" -name 'README*' | grep -q .; then
-    fail "a README was linked into ~/.local/bin"
-  else
-    pass "no documentation leaked into ~/.local/bin"
-  fi
+mkdir "$fixture/nvim-home"
+mv "$fixture/mock/tmux" "$fixture/tmux-stub"
+HOME="$fixture/nvim-home" "$installer" --modules nvim >"$output" 2>&1
+[[ -f "$fixture/nvim-home/.config/nvim/init.lua" ]]
+no_path "$fixture/nvim-home/.config/tmux"
+touch "$fixture/nvim-home/.config/nvim/.git/fixture-dirty"
+pull_calls=$(wc -l < "$fixture/git.pulls")
+reject env HOME="$fixture/nvim-home" "$installer" update --modules nvim --dry-run
+grep -q 'local changes' "$output"
+[[ $(wc -l < "$fixture/git.pulls") == "$pull_calls" ]]
+reject env HOME="$fixture/nvim-home" "$installer" update --modules nvim
+grep -q 'local changes' "$output"
+[[ $(wc -l < "$fixture/git.pulls") == "$pull_calls" ]]
+unlink "$fixture/nvim-home/.config/nvim/.git/fixture-dirty"
+HOME="$fixture/nvim-home" "$installer" update --modules nvim >"$output" 2>&1
+[[ $(tail -1 "$fixture/git.pulls") == "$fixture/nvim-home/.config/nvim" ]]
+HOME="$fixture/nvim-home" "$bootstrap" check --modules nvim
+mv "$fixture/tmux-stub" "$fixture/mock/tmux"
 
-  if [[ -L "$home/.editorconfig" ]]; then
-    pass ".editorconfig is managed"
-  else
-    fail ".editorconfig is not managed"
-  fi
+# A delayed process must plan after another lock holder has installed the link.
+lock_home="$fixture/concurrent-home"
+mkdir "$lock_home"
+HOME="$lock_home" WAIT_BEFORE_LOCK=1 "$installer" --modules editorconfig >"$fixture/first-install.log" 2>&1 &
+first_install=$!
+for ((attempt=0; attempt<150; attempt++)); do
+  if [[ -f "$fixture/lock-paused" ]]; then break; fi
+  /bin/sleep 0.02
+done
+[[ -f "$fixture/lock-paused" ]] || fail "first installer did not reach the lock"
+HOME="$lock_home" "$installer" --modules editorconfig >"$fixture/second-install.log" 2>&1
+touch "$fixture/lock-continue"
+wait "$first_install"
+[[ -L "$lock_home/.editorconfig" ]]
+[[ $(find "$lock_home/.local/state/dotfiles" -name 'snapshot.*' | wc -l | tr -d ' ') == 1 ]]
+if grep -q 'snapshot ID' "$fixture/first-install.log"; then fail "stale plan replaced an installed link"; fi
 
-  if [[ -L "$home/.config/tmux" && "$(readlink "$home/.config/tmux")" == "$repo/tmux" ]]; then
-    pass "tmux uses the XDG layout (~/.config/tmux)"
-  else
-    fail "tmux was not linked to ~/.config/tmux"
-  fi
+mkdir "$fixture/git-editor-test"
+cat > "$fixture/editor-stub" <<'MOCK'
+#!/bin/bash
+printf 'Message from configured editor\n' > "$1"
+MOCK
+chmod +x "$fixture/editor-stub"
+/usr/bin/git -C "$fixture/git-editor-test" init -q
+env -u GIT_EDITOR -u EDITOR VISUAL="$fixture/editor-stub" GIT_CONFIG_GLOBAL="$repo/git/gitconfig" \
+  /usr/bin/git -C "$fixture/git-editor-test" -c user.name=Fixture -c user.email=fixture@example.invalid \
+  commit --allow-empty --quiet
+[[ $(/usr/bin/git -C "$fixture/git-editor-test" log -1 --format=%s) == 'Message from configured editor' ]]
 
-  if [[ -e "$home/.tmux.conf" ]]; then
-    fail "install.sh created a legacy ~/.tmux.conf"
-  else
-    pass "no legacy ~/.tmux.conf was created"
-  fi
+printf 'original git config\n' > "$HOME/.gitconfig"
+mkdir "$fixture/external"
+ln -s "$fixture/external" "$HOME/.config"
+reject "$bootstrap" install
+no_path "$fixture/external/tmux"
+unlink "$HOME/.config"
+reject "$bootstrap" install
+[[ $(cat "$HOME/.gitconfig") == 'original git config' ]]
+no_path "$HOME/.zshrc"
+ln -s "$fixture/missing" "$HOME/.gitignore_global"
+"$bootstrap" install --replace >"$output" 2>&1
+initial=$(snapshot_id)
+[[ -n "$initial" && -f "$HOME/.config/nvim/init.lua" ]]
+[[ $(readlink "$HOME/.config/tmux/tmux.conf") == .tmux/.tmux.conf ]]
+[[ -d "$HOME/.config/tmux/.tmux/.git" && ! -L "$HOME/.config/tmux/tmux.conf.local" ]]
+cmp "$HOME/.config/tmux/.tmux/.tmux.conf.local" "$HOME/.config/tmux/tmux.conf.local"
+printf 'user changes\n' >> "$HOME/.config/tmux/tmux.conf.local"
+clone_calls=$(wc -l < "$fixture/git.calls")
+"$bootstrap" check
+"$bootstrap" update >"$output" 2>&1
+[[ -z "$(snapshot_id)" ]]
+[[ $(wc -l < "$fixture/git.calls") == "$clone_calls" ]]
+grep -q 'user changes' "$HOME/.config/tmux/tmux.conf.local"
+(( $(find "$state" -name 'snapshot.*' | wc -l) == 1 ))
 
-  # -------------------------------------------------------------------------
-  section "backup instead of overwrite"
+"$bootstrap" backup --modules apps >"$output" 2>&1
+app_backup=$(snapshot_id)
+printf 'new local edit\n' >> "$HOME/.config/tmux/tmux.conf.local"
+"$bootstrap" restore "$app_backup" --modules apps --dry-run
+grep -q 'new local edit' "$HOME/.config/tmux/tmux.conf.local"
+"$bootstrap" restore "$app_backup" --modules apps
+grep -q 'user changes' "$HOME/.config/tmux/tmux.conf.local"
+if grep -q 'new local edit' "$HOME/.config/tmux/tmux.conf.local"; then fail "backup restore kept newer edits active"; fi
+grep -q 'new local edit' "$state/$app_backup/files/.config/tmux/displaced/tmux.conf.local"
 
-  local zshrc_backup
-  zshrc_backup="$(find "$home" -maxdepth 1 -name '.zshrc.bak.*' | head -1 || true)"
-  if [[ -n "$zshrc_backup" && -f "$zshrc_backup" ]]; then
-    pass "pre-existing ~/.zshrc was backed up"
-  else
-    fail "pre-existing ~/.zshrc was not backed up"
-  fi
+mkdir "$fixture/git-ignore-test"
+/usr/bin/git -C "$fixture/git-ignore-test" init -q
+if /usr/bin/git -C "$fixture/git-ignore-test" -c "core.excludesFile=$repo/git/gitignore_global" \
+    check-ignore uv.lock poetry.lock yarn.lock Cargo.lock; then
+  fail "dependency lockfiles must be trackable"
+else
+  [[ $? == 1 ]] || fail "could not check dependency lockfiles"
+fi
 
-  if [[ -n "$zshrc_backup" ]] && grep -q 'USER ZSHRC' "$zshrc_backup"; then
-    pass "the backup kept the original content"
-  else
-    fail "the backup lost the original content"
-  fi
-
-  if find "$home/.config" -maxdepth 1 -name 'nvim.bak.*' | grep -q .; then
-    pass "pre-existing ~/.config/nvim directory was backed up"
-  else
-    fail "pre-existing ~/.config/nvim directory was not backed up"
-  fi
-
-  # -------------------------------------------------------------------------
-  section "idempotency: running install.sh again"
-
-  local backups_before
-  backups_before="$(count_backups "$home")"
-
-  if HOME="$home" "$repo/install.sh" --link-only --prompt starship >"$log" 2>&1; then
-    pass "second run exits 0"
-  else
-    fail "second run failed; last lines:"
-    tail -15 "$log" | sed 's/^/       /'
-  fi
-
-  local linked
-  linked="$(grep -E '^    linked' "$log" | awk '{print $3}' || true)"
-  if [[ "$linked" == "0" ]]; then
-    pass "second run created no new symlinks"
-  else
-    fail "second run reported $linked new symlinks (expected 0)"
-  fi
-
-  local backups_after
-  backups_after="$(count_backups "$home")"
-  if [[ "$backups_before" == "$backups_after" ]]; then
-    pass "second run created no new backups"
-  else
-    fail "second run changed the backup count ($backups_before -> $backups_after)"
-  fi
-
-  # -------------------------------------------------------------------------
-  section "dry run has no side effects"
-
-  local dry_home="$WORK_DIR/dry-home"
-  mkdir -p "$dry_home"
-  if HOME="$dry_home" "$repo/install.sh" --link-only --prompt starship --dry-run >"$log" 2>&1; then
-    pass "dry run exits 0"
-  else
-    fail "dry run exited non-zero"
-  fi
-
-  local leftover
-  leftover="$(find "$dry_home" -mindepth 1 -maxdepth 1 -print | paste -sd, - || true)"
-  if [[ -z "$leftover" ]]; then
-    pass "dry run left HOME completely empty"
-  else
-    fail "dry run created files in HOME: $leftover"
-  fi
-
-  # -------------------------------------------------------------------------
-  section "legacy tmux symlinks"
-
-  local legacy_home="$WORK_DIR/legacy-home"
-  mkdir -p "$legacy_home"
-  ln -s "$repo/tmux/tmux.conf" "$legacy_home/.tmux.conf"
-  printf 'FOREIGN\n' > "$legacy_home/.tmux.conf.foreign"
-  ln -s "/etc/hosts" "$legacy_home/.tmux.conf.local"
-
-  HOME="$legacy_home" "$repo/install.sh" --link-only --prompt starship >"$log" 2>&1 || true
-
-  if [[ -L "$legacy_home/.tmux.conf" ]]; then
-    fail "a legacy symlink owned by this repo was not removed"
-  else
-    pass "legacy ~/.tmux.conf pointing into the repo was removed"
-  fi
-
-  if [[ -L "$legacy_home/.tmux.conf.local" ]]; then
-    pass "a foreign ~/.tmux.conf.local symlink was left alone"
-  else
-    fail "a foreign ~/.tmux.conf.local symlink was removed"
-  fi
-
-  # -------------------------------------------------------------------------
-  section "prompt flavour switching"
-
-  HOME="$home" "$repo/install.sh" --link-only --prompt p10k >"$log" 2>&1 || true
-  if [[ "$(readlink "$home/.zshrc")" == "$repo/p10k/zshrc" ]]; then
-    pass "p10k flavour links p10k/zshrc to ~/.zshrc"
-  else
-    fail "p10k flavour did not link p10k/zshrc"
-  fi
-
-  if [[ -L "$home/.p10k.zsh" ]]; then
-    pass "p10k flavour links ~/.p10k.zsh"
-  else
-    fail "p10k flavour did not link ~/.p10k.zsh"
-  fi
-
-  HOME="$home" "$repo/install.sh" --link-only --prompt starship >"$log" 2>&1 || true
-  if [[ "$(readlink "$home/.zshrc")" == "$repo/zsh/zshrc" ]]; then
-    pass "starship flavour links zsh/zshrc back to ~/.zshrc"
-  else
-    fail "switching back to starship did not restore ~/.zshrc"
-  fi
-
-  # -------------------------------------------------------------------------
-  section "bootstrap.sh verification"
-
-  local boot_log="$WORK_DIR/bootstrap.log"
-
-  if HOME="$home" "$repo/bootstrap.sh" --no-warm >"$boot_log" 2>&1; then
-    pass "bootstrap.sh reports a correct install"
-  else
-    fail "bootstrap.sh reported problems on a correct install:"
-    grep -E 'PROBLEM|problems' "$boot_log" | sed 's/^/       /'
-  fi
-
-  local empty_home="$WORK_DIR/empty-home"
-  mkdir -p "$empty_home"
-  if HOME="$empty_home" "$repo/bootstrap.sh" --no-warm >"$boot_log" 2>&1; then
-    fail "bootstrap.sh did not detect an empty HOME"
-  else
-    pass "bootstrap.sh detects an uninstalled HOME (non-zero exit)"
-  fi
-
-  if HOME="$empty_home" "$repo/bootstrap.sh" --no-warm --fix >"$boot_log" 2>&1; then
-    pass "bootstrap.sh --fix exits 0"
-  else
-    fail "bootstrap.sh --fix failed:"
-    grep -E 'PROBLEM|failed' "$boot_log" | sed 's/^/       /'
-  fi
-
-  if HOME="$empty_home" "$repo/bootstrap.sh" --no-warm >"$boot_log" 2>&1; then
-    pass "the repaired HOME verifies cleanly"
-  else
-    fail "the repaired HOME still reports problems:"
-    grep -E 'PROBLEM' "$boot_log" | sed 's/^/       /'
-  fi
-
-  # -------------------------------------------------------------------------
-  section "uninstall removes only links owned by this repository"
-
-  local un_home="$WORK_DIR/uninstall-home"
-  mkdir -p "$un_home"
-  printf 'UNINSTALL TEST\n' > "$un_home/.zshrc"
-  printf 'FOREIGN TMUX\n' > "$un_home/.tmux.conf"
-  HOME="$un_home" "$repo/install.sh" --link-only --prompt starship >"$log" 2>&1 || true
-
-  local links_before
-  links_before="$(find "$un_home" -type l | wc -l | tr -d ' ')"
-  if [[ "$links_before" -ge 10 ]]; then
-    pass "install created $links_before symlinks to uninstall"
-  else
-    fail "install created only $links_before symlinks before the uninstall test"
-  fi
-
-  HOME="$un_home" "$repo/install.sh" --uninstall --dry-run >"$log" 2>&1 || true
-  local links_after_dry
-  links_after_dry="$(find "$un_home" -type l | wc -l | tr -d ' ')"
-  if [[ "$links_after_dry" == "$links_before" ]]; then
-    pass "uninstall --dry-run removed nothing"
-  else
-    fail "uninstall --dry-run removed links ($links_before -> $links_after_dry)"
-  fi
-
-  if HOME="$un_home" "$repo/install.sh" --uninstall >"$log" 2>&1; then
-    pass "uninstall exits 0"
-  else
-    fail "uninstall exited non-zero"
-  fi
-
-  local links_left
-  links_left="$(find "$un_home" -type l | wc -l | tr -d ' ')"
-  if [[ "$links_left" -eq 0 ]]; then
-    pass "uninstall removed every symlink pointing into the repository"
-  else
-    fail "uninstall left $links_left symlink(s) behind"
-  fi
-
-  if [[ -f "$un_home/.tmux.conf" ]] && grep -q 'FOREIGN TMUX' "$un_home/.tmux.conf"; then
-    pass "uninstall left a foreign regular file untouched"
-  else
-    fail "uninstall destroyed a foreign regular file"
-  fi
-
-  if find "$un_home" -maxdepth 1 -name '.zshrc.bak.*' | grep -q .; then
-    pass "uninstall kept the backup created during install"
-  else
-    fail "uninstall removed the backup"
-  fi
-
-  # -------------------------------------------------------------------------
-  section "renamed/missing source is detected (the original drift bug)"
-
-  rm -f "$repo/editorconfig"
-
-  if HOME="$empty_home" "$repo/install.sh" --link-only --prompt starship >"$log" 2>&1; then
-    fail "install.sh did not fail on a mapping whose source is missing"
-  else
-    pass "install.sh fails when a mapped source no longer exists"
-  fi
-
-  if grep -q 'maps a source that does not exist' "$log"; then
-    pass "install.sh names the missing mapping"
-  else
-    fail "install.sh did not explain the missing mapping"
-  fi
-
-  if HOME="$empty_home" "$repo/bootstrap.sh" --no-warm >"$boot_log" 2>&1; then
-    fail "bootstrap.sh did not report the missing source"
-  else
-    pass "bootstrap.sh reports the missing source"
-  fi
-
-  # -------------------------------------------------------------------------
-  printf '\n== Summary\n  passed: %d\n  failed: %d\n' "$PASSED" "$FAILED"
-
-  if [[ "$FAILED" -eq 0 ]]; then
-    printf '\n==> All tests passed.\n'
-    return 0
-  fi
-
-  printf '\n==> %d test(s) failed. Work dir kept at: %s\n' "$FAILED" "$WORK_DIR" >&2
-  KEEP=1
-  return 1
+mkdir -p "$HOME/.nvm/versions/node/v20.1.0/bin" "$HOME/.nvm/versions/node/v22.0.0/bin" "$HOME/.nvm/alias"
+mock_node() {
+  local version=$1
+  mkdir -p "$HOME/.nvm/versions/node/$version/bin"
+  printf '#!/bin/sh\necho "%s"\n' "$version" > "$HOME/.nvm/versions/node/$version/bin/node"
+  chmod +x "$HOME/.nvm/versions/node/$version/bin/node"
 }
+mock_node v20.1.0
+mock_node v22.0.0
+printf '20\n' > "$HOME/.nvm/alias/default"
+printf 'export DOTFILES_LOCAL_LOADED=1\n' > "$HOME/.zshrc.local"
+TERM=dumb /bin/zsh -ic '
+  [[ $DOTFILES_LOCAL_LOADED == 1 && -n $HISTFILE ]] || exit 1
+  [[ $path[1] == "$HOME/.nvm/versions/node/v20.1.0/bin" ]] || exit 1
+  before=$PATH; source ~/.zshrc; [[ $before == "$PATH" ]]
+'
+mock_node v24.23.0
+mock_node v26.14.0
+mkdir -p "$HOME/.nvm/alias/lts"
+printf 'v24.23.0\n' > "$HOME/.nvm/alias/lts/krypton"
+printf 'lts/krypton\n' > "$HOME/.nvm/alias/lts/*"
+for alias in lts/krypton 'lts/*' 24 v24 v24.23.0; do
+  printf '%s\n' "$alias" > "$HOME/.nvm/alias/default"
+  TERM=dumb /bin/zsh -lic '[[ $path[1] == "$HOME/.nvm/versions/node/v24.23.0/bin" ]]'
+done
+printf 'lts/krypton\n' > "$HOME/.nvm/alias/default"
+printf 'v24.24.0\n' > "$HOME/.nvm/alias/lts/krypton"
+TERM=dumb /bin/zsh -lic '[[ $(node -v) == v24.23.0 ]]'
+printf 'lts/iron\n' > "$HOME/.nvm/alias/default"
+printf 'v98.0.0\n' > "$HOME/.nvm/alias/lts/iron"
+TERM=dumb /bin/zsh -lic '[[ $path[1] != "$HOME/.nvm/versions/node/v26.14.0/bin" ]]' 2>"$output"
+grep -q "no installed Node version matches default 'lts/iron'" "$output"
+printf 'lts/krypton\n' > "$HOME/.nvm/alias/default"
+TERM=dumb ZSH_PROMPT_FLAVOR=p10k ZSH_THEME=powerlevel10k/powerlevel10k /bin/zsh -ic '
+  [[ $ZSH_PROMPT_FLAVOR == starship && -z $ZSH_THEME ]]
+'
+TERM=dumb /bin/zsh -lc '[[ -z ${DOTFILES_LOCAL_LOADED:-} ]]'
 
-KEEP="${KEEP:-0}"
+"$bootstrap" install --modules shell --prompt p10k >"$output" 2>&1
+prompt_snapshot=$(snapshot_id)
+"$bootstrap" check --modules shell
+[[ $(readlink "$HOME/.zshrc") == */p10k/zshrc ]]
+reject "$bootstrap" restore "$initial"
+"$bootstrap" restore "$prompt_snapshot"
+[[ $(readlink "$HOME/.zshrc") == */zsh/zshrc ]]
+"$bootstrap" restore "$initial" --dry-run
+[[ -L "$HOME/.gitconfig" ]]
+"$bootstrap" restore "$initial"
+"$bootstrap" restore "$initial"
+[[ $(cat "$HOME/.gitconfig") == 'original git config' ]]
+[[ $(readlink "$HOME/.gitignore_global") == "$fixture/missing" ]]
+no_path "$HOME/.zshrc"
+[[ -f "$HOME/.zshrc.local" ]]
 
-main "$@"
+"$bootstrap" backup --modules git >"$output" 2>&1
+git_backup=$(snapshot_id)
+reject "$bootstrap" restore "$git_backup"
+mv "$HOME/.gitconfig" "$fixture/saved-git"
+unlink "$HOME/.gitignore_global"
+"$bootstrap" restore "$git_backup"
+cmp "$fixture/saved-git" "$HOME/.gitconfig"
+[[ -L "$HOME/.gitignore_global" ]]
+
+touch "$fixture/fail-link"
+reject "$bootstrap" install --modules git --replace
+failed_link_snapshot=$(snapshot_id)
+no_path "$HOME/.gitconfig"
+unlink "$fixture/fail-link"
+"$bootstrap" restore "$failed_link_snapshot"
+cmp "$fixture/saved-git" "$HOME/.gitconfig"
+
+# Automatic migration of links installed by an earlier version.
+ln -s "$fixture/repo with spaces/nvim" "$HOME/.config/nvim"
+touch "$fixture/fail-nvim-clone"
+reject "$bootstrap" install --modules apps
+[[ -L "$HOME/.config/nvim" ]]
+[[ -z "$(find "$HOME" -name '.dotfiles-clone.*' -print)" ]]
+unlink "$fixture/fail-nvim-clone"
+
+ln -s "$fixture/repo with spaces/tmux/tmux.conf" "$HOME/.tmux.conf"
+"$bootstrap" install --modules apps >"$output" 2>&1
+legacy_snapshot=$(snapshot_id)
+no_path "$HOME/.tmux.conf"
+"$bootstrap" restore "$legacy_snapshot"
+[[ -L "$HOME/.tmux.conf" && -L "$HOME/.config/nvim" ]]
+unlink "$HOME/.tmux.conf"
+
+printf 'existing legacy tmux\n' > "$HOME/.tmux.conf"
+reject "$bootstrap" install --modules apps
+"$bootstrap" install --modules apps --replace >"$output" 2>&1
+[[ -f "$HOME/.config/nvim/init.lua" ]]
+no_path "$HOME/.tmux.conf"
+"$bootstrap" uninstall --modules apps --dry-run
+[[ -f "$HOME/.config/nvim/init.lua" ]]
+"$bootstrap" uninstall --modules apps >"$output" 2>&1
+app_uninstall_snapshot=$(snapshot_id)
+"$bootstrap" uninstall --modules apps
+no_path "$HOME/.config/nvim"
+no_path "$HOME/.config/tmux"
+"$bootstrap" restore "$app_uninstall_snapshot"
+[[ -f "$HOME/.config/nvim/init.lua" && -f "$HOME/.config/tmux/tmux.conf.local" ]]
+
+mkdir "$state/lock"
+reject "$bootstrap" install --modules apps
+rmdir "$state/lock"
+
+touch "$fixture/fail-clone"
+reject "$bootstrap" install --modules plugins
+[[ -z "$(find "$HOME" -name '.dotfiles-clone.*' -print)" ]]
+unlink "$fixture/fail-clone"
+"$bootstrap" install --modules brew,optional,plugins --prompt p10k
+"$bootstrap" check --modules brew,optional,plugins --prompt p10k
+git_calls=$(wc -l < "$fixture/git.calls")
+"$bootstrap" update --modules plugins --prompt p10k
+[[ $(wc -l < "$fixture/git.calls") == "$git_calls" ]]
+grep -q -- 'bundle install --no-upgrade' "$fixture/brew.calls"
+
+defaults write com.apple.finder ShowPathbar -bool false
+defaults write com.apple.finder FXDefaultSearchScope -string $'prior\n'
+"$bootstrap" install --modules macos >"$output" 2>&1
+pref_snapshot=$(snapshot_id)
+"$bootstrap" check --modules macos
+writes=$(wc -l < "$fixture/defaults.calls")
+"$bootstrap" update --modules macos
+[[ $(wc -l < "$fixture/defaults.calls") == "$writes" ]]
+defaults write com.apple.dock largesize -int 70
+reject "$bootstrap" restore "$pref_snapshot"
+defaults write com.apple.dock largesize -int 67
+"$bootstrap" restore "$pref_snapshot" --dry-run
+[[ $(defaults read com.apple.finder ShowPathbar) == true ]]
+"$bootstrap" restore "$pref_snapshot"
+"$bootstrap" restore "$pref_snapshot"
+[[ $(defaults read com.apple.finder ShowPathbar) == false ]]
+printf 'string\nprior\n' > "$fixture/expected"
+cmp "$fixture/expected" "$fixture/prefs/com.apple.finder/FXDefaultSearchScope"
+no_path "$fixture/prefs/com.apple.dock/largesize"
+
+"$bootstrap" backup --modules macos >"$output" 2>&1
+explicit_pref_snapshot=$(snapshot_id)
+defaults write com.apple.dock largesize -int 70
+"$bootstrap" restore "$explicit_pref_snapshot"
+no_path "$fixture/prefs/com.apple.dock/largesize"
+
+"$bootstrap" backup --modules macos >"$output" 2>&1
+partial_pref_snapshot=$(snapshot_id)
+defaults write com.apple.finder ShowPathbar -bool true
+removed_key="$state/$partial_pref_snapshot/preferences/com.apple.finder/RemovedFixtureKey"
+mkdir -p "$removed_key"
+printf 'bool\n' > "$removed_key/type"
+printf 'true' > "$removed_key/value"
+touch "$removed_key/ready"
+reject "$bootstrap" restore "$partial_pref_snapshot" --modules macos
+grep -q 'cannot restore preference missing from current manifest: com.apple.finder/RemovedFixtureKey' "$output"
+[[ $(defaults read com.apple.finder ShowPathbar) == false ]]
+no_path "$removed_key/restored"
+
+touch "$fixture/fail-defaults"
+reject "$bootstrap" install --modules macos
+failed_snapshot=$(snapshot_id)
+unlink "$fixture/fail-defaults"
+"$bootstrap" restore "$failed_snapshot"
+[[ $(defaults read com.apple.finder ShowPathbar) == false ]]
+
+# Exercise the same full entry point used on a new machine.
+printf '[user]\n  name = Fixture\n  email = fixture@example.invalid\n' > "$HOME/.gitconfig.local"
+"$bootstrap" install --modules all --replace >"$output" 2>&1
+"$bootstrap" check --modules all
+[[ $(/usr/bin/git config --global --includes user.email) == fixture@example.invalid ]]
+"$bootstrap" update --modules all >"$output" 2>&1
+[[ -z "$(snapshot_id)" ]]
+
+reset="$fixture/repo with spaces/reset.sh"
+unlink "$HOME/.zshrc"
+printf 'previous shell config\n' > "$HOME/.zshrc"
+mkdir -p "$HOME/.config/git" "$HOME/.ssh"
+printf '[user]\n  name = Previous\n' > "$HOME/.config/git/config"
+printf '*.tmp\n' > "$HOME/.config/git/ignore"
+printf 'local tmux options\n' > "$HOME/.tmux.conf.local"
+printf 'keep this file\n' > "$HOME/.ssh/known_hosts"
+defaults write com.apple.finder UnrelatedFixtureKey -bool true
+brew_calls=$(wc -l < "$fixture/brew.calls")
+writes=$(wc -l < "$fixture/defaults.calls")
+
+# Every file reset can move is included in a regular backup of those modules.
+"$bootstrap" backup --modules shell,git,apps --dry-run >"$fixture/backup-preview" 2>&1
+"$reset" --modules shell,git,apps >"$fixture/reset-preview" 2>&1
+sed -n 's/^\[dotfiles\] backup //p' "$fixture/backup-preview" > "$fixture/backup-paths"
+sed -n 's/^\[dotfiles\] reset //p' "$fixture/reset-preview" > "$fixture/reset-paths"
+cmp "$fixture/backup-paths" "$fixture/reset-paths"
+"$bootstrap" backup --modules shell,git,tmux >"$output" 2>&1
+local_backup=$(snapshot_id)
+for path in .zshrc.local .config/git/config .config/git/ignore .tmux.conf.local; do
+  cmp "$HOME/$path" "$state/$local_backup/files/$path/original"
+done
+
+"$reset" >"$output" 2>&1
+[[ -z "$(snapshot_id)" && -f "$HOME/.zshrc" ]]
+[[ $(wc -l < "$fixture/defaults.calls") == "$writes" ]]
+reject "$reset" --apply --modules brew
+
+"$reset" --apply >"$output" 2>&1
+reset_snapshot=$(snapshot_id)
+[[ -n "$reset_snapshot" ]]
+for path in .zshrc .zshrc.local .gitconfig.local .config/git/config .tmux.conf.local .config/nvim; do
+  no_path "$HOME/$path"
+done
+no_path "$fixture/prefs/com.apple.finder/ShowPathbar"
+[[ -f "$fixture/prefs/com.apple.finder/UnrelatedFixtureKey" ]]
+[[ -d "$HOME/.oh-my-zsh" && -f "$HOME/.ssh/known_hosts" ]]
+[[ $(wc -l < "$fixture/brew.calls") == "$brew_calls" ]]
+
+"$reset" --apply >"$output" 2>&1
+[[ -z "$(snapshot_id)" ]]
+"$bootstrap" install --modules shell,git,apps,macos >"$output" 2>&1
+reinstall_snapshot=$(snapshot_id)
+"$bootstrap" restore "$reinstall_snapshot"
+"$bootstrap" restore "$reset_snapshot"
+[[ $(cat "$HOME/.zshrc") == 'previous shell config' ]]
+[[ -f "$HOME/.config/nvim/init.lua" && -f "$HOME/.zshrc.local" && -f "$HOME/.gitconfig.local" ]]
+[[ -f "$HOME/.config/git/config" && -f "$HOME/.tmux.conf.local" ]]
+[[ $(defaults read com.apple.finder ShowPathbar) == true ]]
+[[ $(wc -l < "$fixture/brew.calls") == "$brew_calls" ]]
+
+printf 'PASS: temporary-home deployment, reset, recovery, Shell and mocked software/preferences\n'

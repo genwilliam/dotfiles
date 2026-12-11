@@ -6,17 +6,15 @@
 # containing spaces keep working.
 
 # docker / colima begin
-export DOCKER_HOST="unix://${HOME}/.colima/default/docker.sock"
+export DOCKER_HOST="${DOCKER_HOST:-unix://${HOME}/.colima/default/docker.sock}"
 # docker / colima end
 
 # ollama begin
-export OLLAMA_API_KEY="ollama-local"
+# Placeholder used by OpenAI-compatible clients connecting to local Ollama.
+export OLLAMA_API_KEY="${OLLAMA_API_KEY:-ollama-local}"
 # ollama end
 
 # brew begin
-# One assignment: two separate assignments silently dropped --appdir, because
-# the second one replaced the first.
-export HOMEBREW_CASK_OPTS="--appdir=$HOME/Applications --require-sha"
 export HOMEBREW_UPDATE_TO_TAG=1
 export HOMEBREW_NO_ANALYTICS=1
 export HOMEBREW_NO_INSECURE_REDIRECT=1
@@ -35,27 +33,16 @@ fi
 # rust end
 
 # jdk begin
-# Homebrew's openjdk is keg-only, so it is not linked into PATH automatically.
-# Check both the Apple Silicon and the Intel prefix.
-typeset -a _openjdk_bins=(
-  /opt/homebrew/opt/openjdk@17/bin
-  /usr/local/opt/openjdk@17/bin
-)
-
-typeset _openjdk_bin
-for _openjdk_bin in "${_openjdk_bins[@]}"; do
-  if [[ -d "$_openjdk_bin" ]]; then
-    path=("$_openjdk_bin" $path)
-  fi
-done
-
-unset _openjdk_bins _openjdk_bin
+# The keg is intentionally not linked by Homebrew.
+if [[ -n ${HOMEBREW_PREFIX:-} && -d "$HOMEBREW_PREFIX/opt/openjdk@17/bin" ]]; then
+  path=("$HOMEBREW_PREFIX/opt/openjdk@17/bin" $path)
+fi
 # jdk end
 
 # maven begin
 # apache-maven-* is unpacked by hand under ~/Developer/tools, so resolve the
 # newest installation instead of hard-coding a version that will go stale.
-typeset -a _maven_dirs=("$HOME/Developer/tools"/apache-maven-*(Nom))
+typeset -a _maven_dirs=("$HOME/Developer/tools"/apache-maven-*(Nom[1]))
 
 if (( ${#_maven_dirs[@]} > 0 )); then
   export MAVEN_HOME="${_maven_dirs[-1]}"
