@@ -7,7 +7,7 @@ fixture=$(cd -P "$fixture" && pwd)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/home with spaces" "$fixture/mock" "$fixture/prefs" "$fixture/repo with spaces"
 # Copy only deployable inputs so shell activation cannot modify checkout files.
-cp -R "$repo"/{bootstrap.sh,install.sh,reset.sh,scripts,zsh,p10k,config,git,editorconfig,Brewfile,Brewfile.optional,bin} \
+cp -R "$repo"/{bootstrap.sh,install.sh,reset.sh,scripts,zsh,p10k,config,git,editorconfig,Brewfile,bin} \
   "$fixture/repo with spaces"
 bootstrap="$fixture/repo with spaces/bootstrap.sh"
 export HOME="$fixture/home with spaces" FIXTURE="$fixture"
@@ -54,6 +54,7 @@ if [[ "$1" == shellenv ]]; then
   exit
 fi
 printf '%s\n' "$*" >> "$FIXTURE/brew.calls"
+printf '%s:%s\n' "${DOTFILES_BUNDLE_GROUP:-unset}" "${*: -1}" >> "$FIXTURE/brew.groups"
 if [[ "$1 $2" == 'bundle install' && "${*: -1}" == */Brewfile ]]; then
   cp "$FIXTURE/nvim-stub" "$FIXTURE/mock/nvim"
 fi
@@ -388,11 +389,20 @@ reject "$bootstrap" install --modules plugins
 unlink "$fixture/fail-clone"
 "$bootstrap" install --modules brew,optional,plugins --prompt p10k
 "$bootstrap" check --modules brew,optional,plugins --prompt p10k
+grep -q '^all:--file=.*\/Brewfile$' "$fixture/brew.groups"
+"$bootstrap" check --modules optional
+grep -q '^optional:--file=.*\/Brewfile$' "$fixture/brew.groups"
+"$bootstrap" check --modules brew
+grep -q '^core:--file=.*\/Brewfile$' "$fixture/brew.groups"
 git_calls=$(wc -l < "$fixture/git.calls")
 "$bootstrap" update --modules plugins --prompt p10k
 [[ $(wc -l < "$fixture/git.calls") == "$git_calls" ]]
 grep -q -- 'bundle install --no-upgrade' "$fixture/brew.calls"
 
+printf 'Finder|com.apple.finder|UnknownSetting|bool|true\n' > "$fixture/unknown-preference"
+reject "$bootstrap" install --modules macos --preferences "$fixture/unknown-preference"
+grep -q 'invalid macOS preference selection' "$output"
+no_path "$fixture/defaults.calls"
 defaults write com.apple.finder ShowPathbar -bool false
 defaults write com.apple.finder FXDefaultSearchScope -string $'prior\n'
 "$bootstrap" install --modules macos >"$output" 2>&1

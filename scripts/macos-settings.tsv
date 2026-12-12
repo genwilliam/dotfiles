@@ -1,77 +1,79 @@
-# Format: Group|User preference domain|Key|Type|Value
+# Group|Domain|Key|Type|Value|English title|Chinese title|English preset|Chinese preset|Alternatives|English system default|Chinese system default|System default value
+# Alternative entries use value;English label;Chinese label, separated by ~.
+# Leave the system default value empty when the effective value is unverified.
 # Sign out and back in to check applied or restored settings. See README.md for recovery.
 
 # Finder
 # Show the folder hierarchy in a path bar at the bottom of Finder windows.
-Finder|com.apple.finder|ShowPathbar|bool|true
+Finder|com.apple.finder|ShowPathbar|bool|true|Finder path bar|访达路径栏|Show the path bar at the bottom|在窗口底部显示路径栏|false;Hide the path bar;隐藏路径栏|Hide the path bar|隐藏路径栏|false
 # Use Icon View (icnv) by default. Folders with saved view settings keep their own view.
-Finder|com.apple.finder|FXPreferredViewStyle|string|icnv
+Finder|com.apple.finder|FXPreferredViewStyle|string|icnv|Default Finder folder view|访达文件夹默认视图|Icon View|图标视图|Nlsv;List View;列表视图~clmv;Column View;分栏视图~Flwv;Gallery View;画廊视图|Icon View|图标视图|icnv
 # Start Finder searches in the current folder (SCcf).
-Finder|com.apple.finder|FXDefaultSearchScope|string|SCcf
+Finder|com.apple.finder|FXDefaultSearchScope|string|SCcf|Where Finder begins a search|访达搜索范围|Search the current folder|搜索当前文件夹||Search This Mac|搜索这台 Mac|
 # Put folders before files when sorting a Finder window by name.
-Finder|com.apple.finder|_FXSortFoldersFirst|bool|true
+Finder|com.apple.finder|_FXSortFoldersFirst|bool|true|Order when Finder sorts by name|访达按名称排序的顺序|Put folders before files|文件夹排在文件前面|false;Sort folders and files together;文件夹与文件混合排序|Sort folders and files together|文件夹与文件混合排序|false
 # Show filename extensions in Finder, for example report.pdf.
-Finder|NSGlobalDomain|AppleShowAllExtensions|bool|true
+Finder|NSGlobalDomain|AppleShowAllExtensions|bool|true|Filename extensions in Finder|访达文件扩展名|Show all filename extensions|显示所有文件扩展名|false;Use each file’s extension visibility;按每个文件自己的设置显示|Use each file’s extension visibility|按每个文件自己的设置显示|false
 # Open new Finder windows in the current user's Home folder (PfHm).
-Finder|com.apple.finder|NewWindowTarget|string|PfHm
+Finder|com.apple.finder|NewWindowTarget|string|PfHm|Folder opened by new Finder windows|访达新窗口打开位置|Open the Home folder|打开个人文件夹|PfDe;Open the Desktop folder;打开桌面文件夹|Open Recents|打开最近使用|PfAF
 
 # Desktop and volumes
 # Hide internal disk icons on the desktop.
-Desktop|com.apple.finder|ShowHardDrivesOnDesktop|bool|false
+Desktop|com.apple.finder|ShowHardDrivesOnDesktop|bool|false|Internal disk icons on the desktop|桌面上的内置磁盘图标|Hide internal disks|隐藏内置磁盘|true;Show internal disks;显示内置磁盘|Hide internal disks|隐藏内置磁盘|false
 # Show connected external drive icons on the desktop.
-Desktop|com.apple.finder|ShowExternalHardDrivesOnDesktop|bool|true
+Desktop|com.apple.finder|ShowExternalHardDrivesOnDesktop|bool|true|External disk icons on the desktop|桌面上的外置磁盘图标|Show external disks|显示外置磁盘|false;Hide external disks;隐藏外置磁盘|Show external disks|显示外置磁盘|true
 # Skip writing new Finder folder metadata (.DS_Store) on USB volumes.
-Desktop|com.apple.desktopservices|DSDontWriteUSBStores|bool|true
+Desktop|com.apple.desktopservices|DSDontWriteUSBStores|bool|true|Finder folder metadata on USB drives|USB 卷的访达文件夹元数据|Skip writing new .DS_Store files|不写入新的 .DS_Store 文件|false;Allow Finder to write .DS_Store files;允许访达写入 .DS_Store 文件|||
 # Skip writing new Finder folder metadata (.DS_Store) on network shares.
-Desktop|com.apple.desktopservices|DSDontWriteNetworkStores|bool|true
+Desktop|com.apple.desktopservices|DSDontWriteNetworkStores|bool|true|Finder folder metadata on network shares|网络共享卷的访达文件夹元数据|Skip writing new .DS_Store files|不写入新的 .DS_Store 文件|false;Allow Finder to write .DS_Store files;允许访达写入 .DS_Store 文件|||
 
 # Dock
 # Put the Dock along the bottom edge of the screen.
-Dock|com.apple.dock|orientation|string|bottom
+Dock|com.apple.dock|orientation|string|bottom|Dock position on screen|程序坞位置|Bottom edge|屏幕底部|left;Left edge;屏幕左侧~right;Right edge;屏幕右侧|Bottom edge|屏幕底部|bottom
 # Enlarge Dock icons as the pointer passes over them.
-Dock|com.apple.dock|magnification|bool|true
+Dock|com.apple.dock|magnification|bool|true|Dock icon magnification on hover|程序坞悬停放大|Magnify icons on hover|指针经过时放大图标|false;Keep icons at their regular size;指针经过时不放大图标|Keep icons at their regular size|指针经过时不放大图标|false
 # Set the magnified Dock icon size to 67.
-Dock|com.apple.dock|largesize|int|67
+Dock|com.apple.dock|largesize|int|67|Dock icon size when magnified|程序坞图标放大尺寸|67 pixels|67 像素|48;48 pixels;48 像素~90;90 pixels;90 像素|||
 # Minimize a window into its application's Dock icon.
-Dock|com.apple.dock|minimize-to-application|bool|true
+Dock|com.apple.dock|minimize-to-application|bool|true|Where minimized windows appear|窗口最小化后的位置|Inside the application icon|收入应用图标|false;As separate Dock items;在程序坞中单独显示|As separate Dock items|在程序坞中单独显示|false
 
 # Window management and hot corners
 # Group windows from the same application in Mission Control.
-Window Management|com.apple.dock|expose-group-apps|bool|true
+Window Management|com.apple.dock|expose-group-apps|bool|true|Mission Control window grouping|调度中心窗口分组|Group windows by application|按应用对窗口分组|false;Show windows separately;单独显示窗口|Show windows separately|单独显示窗口|false
 # Top left opens Mission Control (2). A modifier of 0 means no key is required.
-Window Management|com.apple.dock|wvous-tl-corner|int|2
-Window Management|com.apple.dock|wvous-tl-modifier|int|0
+Window Management|com.apple.dock|wvous-tl-corner|int|2|Top left hot corner action|左上角触发动作|Mission Control|调度中心|1;Disabled;停用~4;Show desktop;显示桌面~5;Start screen saver;启动屏幕保护程序~13;Lock screen;锁定屏幕|||
+Window Management|com.apple.dock|wvous-tl-modifier|int|0|Top left hot corner required key|左上角触发修饰键|No modifier key|无需修饰键|524288;Hold Option;按住 Option 键~131072;Hold Shift;按住 Shift 键|||
 # Top right starts the screen saver (5), with no modifier key.
-Window Management|com.apple.dock|wvous-tr-corner|int|5
-Window Management|com.apple.dock|wvous-tr-modifier|int|0
+Window Management|com.apple.dock|wvous-tr-corner|int|5|Top right hot corner action|右上角触发动作|Start screen saver|启动屏幕保护程序|1;Disabled;停用~2;Mission Control;调度中心~4;Show desktop;显示桌面~13;Lock screen;锁定屏幕|||
+Window Management|com.apple.dock|wvous-tr-modifier|int|0|Top right hot corner required key|右上角触发修饰键|No modifier key|无需修饰键|524288;Hold Option;按住 Option 键~131072;Hold Shift;按住 Shift 键|||
 # Bottom left moves windows aside to show the desktop (4), with no modifier key.
-Window Management|com.apple.dock|wvous-bl-corner|int|4
-Window Management|com.apple.dock|wvous-bl-modifier|int|0
+Window Management|com.apple.dock|wvous-bl-corner|int|4|Bottom left hot corner action|左下角触发动作|Show desktop|显示桌面|1;Disabled;停用~2;Mission Control;调度中心~5;Start screen saver;启动屏幕保护程序~13;Lock screen;锁定屏幕|||
+Window Management|com.apple.dock|wvous-bl-modifier|int|0|Bottom left hot corner required key|左下角触发修饰键|No modifier key|无需修饰键|524288;Hold Option;按住 Option 键~131072;Hold Shift;按住 Shift 键|||
 # Bottom right locks the screen (13), with no modifier key.
-Window Management|com.apple.dock|wvous-br-corner|int|13
-Window Management|com.apple.dock|wvous-br-modifier|int|0
+Window Management|com.apple.dock|wvous-br-corner|int|13|Bottom right hot corner action|右下角触发动作|Lock screen|锁定屏幕|1;Disabled;停用~2;Mission Control;调度中心~4;Show desktop;显示桌面~5;Start screen saver;启动屏幕保护程序|||
+Window Management|com.apple.dock|wvous-br-modifier|int|0|Bottom right hot corner required key|右下角触发修饰键|No modifier key|无需修饰键|524288;Hold Option;按住 Option 键~131072;Hold Shift;按住 Shift 键|||
 
 # Keyboard
 # Use Tab and Shift–Tab to move focus between supported controls.
 # macOS 15 uses 2 to enable keyboard navigation. Older releases used 3.
-Keyboard|NSGlobalDomain|AppleKeyboardUIMode|int|2
+Keyboard|NSGlobalDomain|AppleKeyboardUIMode|int|2|Use Tab to move through controls|用 Tab 在控件之间移动焦点|Enable keyboard navigation|启用键盘导航|0;Disable keyboard navigation;关闭键盘导航|||
 
 # Built-in trackpad
 # Tap once to click without pressing down on the trackpad.
-Trackpad|com.apple.AppleMultitouchTrackpad|Clicking|bool|true
+Trackpad|com.apple.AppleMultitouchTrackpad|Clicking|bool|true|Built-in trackpad tap to click|内置触控板轻点来点按|Tap to click|轻点即可点按|false;Press down to click;按下触控板才会点按|||
 # Drag windows or items by moving three fingers together.
-Trackpad|com.apple.AppleMultitouchTrackpad|TrackpadThreeFingerDrag|bool|true
+Trackpad|com.apple.AppleMultitouchTrackpad|TrackpadThreeFingerDrag|bool|true|Built-in trackpad three-finger drag|内置触控板三指拖移|Enable three-finger drag|启用三指拖移|false;Disable three-finger drag;关闭三指拖移|||
 # Enable secondary click to open context menus.
-Trackpad|com.apple.AppleMultitouchTrackpad|TrackpadRightClick|bool|true
+Trackpad|com.apple.AppleMultitouchTrackpad|TrackpadRightClick|bool|true|Built-in trackpad secondary click|内置触控板辅助点按|Enable secondary click|启用辅助点按|false;Disable secondary click;关闭辅助点按|||
 
 # Bluetooth trackpad
 # Enable tap to click on a connected Bluetooth trackpad.
-Trackpad|com.apple.driver.AppleBluetoothMultitouch.trackpad|Clicking|bool|true
+Trackpad|com.apple.driver.AppleBluetoothMultitouch.trackpad|Clicking|bool|true|Bluetooth trackpad tap to click|蓝牙触控板轻点来点按|Tap to click|轻点即可点按|false;Press down to click;按下触控板才会点按|||
 # Enable three-finger drag on a connected Bluetooth trackpad.
-Trackpad|com.apple.driver.AppleBluetoothMultitouch.trackpad|TrackpadThreeFingerDrag|bool|true
+Trackpad|com.apple.driver.AppleBluetoothMultitouch.trackpad|TrackpadThreeFingerDrag|bool|true|Bluetooth trackpad three-finger drag|蓝牙触控板三指拖移|Enable three-finger drag|启用三指拖移|false;Disable three-finger drag;关闭三指拖移|||
 # Enable secondary click on a connected Bluetooth trackpad.
-Trackpad|com.apple.driver.AppleBluetoothMultitouch.trackpad|TrackpadRightClick|bool|true
+Trackpad|com.apple.driver.AppleBluetoothMultitouch.trackpad|TrackpadRightClick|bool|true|Bluetooth trackpad secondary click|蓝牙触控板辅助点按|Enable secondary click|启用辅助点按|false;Disable secondary click;关闭辅助点按|||
 
 # Menu bar
 # Display the day of the week next to the menu bar clock.
-Menu Bar|com.apple.menuextra.clock|ShowDayOfWeek|bool|true
+Menu Bar|com.apple.menuextra.clock|ShowDayOfWeek|bool|true|Day of the week in the menu bar clock|菜单栏时钟中的星期|Show the day of the week|显示星期|false;Hide the day of the week;隐藏星期|||

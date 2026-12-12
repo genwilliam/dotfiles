@@ -30,6 +30,39 @@ read_preference() {
   fi
 }
 
+validate_preferences_file() {
+  awk -F'|' '
+    FNR == NR && $0 !~ /^#/ && NF >= 5 {
+      id = $2 SUBSEP $3
+      group[id] = $1
+      type[id] = $4
+      allowed[id SUBSEP $5] = 1
+      count = split($10, options, "~")
+      for (i = 1; i <= count; i++) {
+        split(options[i], option, ";")
+        if (option[1] != "") allowed[id SUBSEP option[1]] = 1
+      }
+      next
+    }
+    FNR == NR || /^#/ || /^[[:space:]]*$/ { next }
+    {
+      id = $2 SUBSEP $3
+      valid = NF == 5 && (id in type) && $1 == group[id] && !seen[id]++
+      if ($4 == "absent") valid = valid && $5 == ""
+      else {
+        valid = valid && $4 == type[id]
+        if ($4 == "bool") valid = valid && $5 ~ /^(true|false)$/
+        else valid = valid && ((id SUBSEP $5) in allowed)
+      }
+      if (!valid) {
+        print "invalid preference selection at line " FNR > "/dev/stderr"
+        failed = 1
+      }
+    }
+    END { exit failed }
+  ' "$repo/scripts/macos-settings.tsv" "$preferences_file"
+}
+
 plan_preferences() {
   pref_groups=() pref_domains=() pref_keys=() pref_types=() pref_values=()
   prior_types=() prior_values=()
@@ -37,9 +70,15 @@ plan_preferences() {
   [[ ",$modules," == *,macos,* && "$action" != uninstall ]] || return 0
   if [[ "$action" == restore && ! -d "$snapshot/preferences" ]]; then return 0; fi
   [[ "$(sw_vers -productVersion)" == 15.* ]] || fail "macos module targets macOS 15"
+  local manifest="$repo/scripts/macos-settings.tsv"
+  if [[ -n "$preferences_file" ]]; then
+    [[ -f "$preferences_file" && -r "$preferences_file" ]] || fail "unreadable preference selection: $preferences_file"
+    validate_preferences_file || fail "invalid macOS preference selection"
+    manifest="$preferences_file"
+  fi
   local group domain key type value record expected ready rel
   local listed='|'
-  while IFS='|' read -r group domain key type value; do
+  while IFS='|' read -r group domain key type value _; do
     [[ -n "$group" && "$group" != \#* ]] || continue
     if [[ "$action" == reset ]]; then
       type=absent
@@ -86,7 +125,7 @@ plan_preferences() {
     pref_values+=("$value")
     prior_types+=("$current_type")
     prior_values+=("$current_value")
-  done < "$repo/scripts/macos-settings.tsv"
+  done < "$manifest"
   if [[ "$action" == restore ]]; then
     for ready in "$snapshot"/preferences/*/*/ready; do
       [[ -f "$ready" && ! -f "${ready%/*}/restored" ]] || continue

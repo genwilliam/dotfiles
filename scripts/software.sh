@@ -24,12 +24,18 @@ add_plugin() {
 
 plan_software() {
   brew_bin=
-  brew_files=() clone_urls=() clone_paths=() clone_entries=()
+  brew_files=() brew_groups=() clone_urls=() clone_paths=() clone_entries=()
   [[ "$action" == install || "$action" == check ]] || return 0
-  if [[ ",$modules," == *,brew,* ]]; then brew_files+=(Brewfile); fi
-  if [[ ",$modules," == *,optional,* ]]; then
-    brew_files+=(Brewfile.optional)
-    if [[ -f "$repo/Brewfile.local" ]]; then brew_files+=(Brewfile.local); fi
+  if [[ ",$modules," == *,brew,* ]]; then
+    brew_files+=(Brewfile)
+    if [[ ",$modules," == *,optional,* ]]; then brew_groups+=(all); else brew_groups+=(core); fi
+  elif [[ ",$modules," == *,optional,* ]]; then
+    brew_files+=(Brewfile)
+    brew_groups+=(optional)
+  fi
+  if [[ ",$modules," == *,optional,* && -f "$repo/Brewfile.local" ]]; then
+    brew_files+=(Brewfile.local)
+    brew_groups+=(all)
   fi
   local file
   for file in "${brew_files[@]}"; do
@@ -72,9 +78,13 @@ plan_software() {
 }
 
 check_app_tools() {
-  local tool tools=(git) missing=()
-  if [[ ",$modules," == *,nvim,* ]]; then tools+=(nvim); fi
-  if [[ ",$modules," == *,tmux,* ]]; then tools+=(tmux); fi
+  local tool target tools=(git) missing=()
+  for target in "${targets[@]}"; do
+    case "$target" in
+      .config/nvim) tools+=(nvim) ;;
+      .config/tmux) tools+=(tmux) ;;
+    esac
+  done
   (( ${#tools[@]} > 1 )) || return 0
   for tool in "${tools[@]}"; do
     if ! type -P "$tool" >/dev/null; then missing+=("$tool"); fi
@@ -109,15 +119,16 @@ update_checkout() (
 apply_software() {
   [[ "$action" == install || "$action" == check ]] || return 0
   local file index dest
-  for file in "${brew_files[@]}"; do
+  for index in "${!brew_files[@]}"; do
+    file="${brew_files[index]}"
     if [[ "$action" == check ]]; then
-      log "brew bundle check ($file)"
+      log "brew bundle check ($file: ${brew_groups[index]})"
       (( ! dry )) || continue
-      HOMEBREW_NO_AUTO_UPDATE=1 "$brew_bin" bundle check --file="$repo/$file"
+      HOMEBREW_NO_AUTO_UPDATE=1 DOTFILES_BUNDLE_GROUP="${brew_groups[index]}" "$brew_bin" bundle check --file="$repo/$file"
     else
-      log "brew bundle --no-upgrade ($file)"
+      log "brew bundle --no-upgrade ($file: ${brew_groups[index]})"
       (( ! dry )) || continue
-      HOMEBREW_NO_AUTO_UPDATE=1 "$brew_bin" bundle install --no-upgrade --file="$repo/$file"
+      HOMEBREW_NO_AUTO_UPDATE=1 DOTFILES_BUNDLE_GROUP="${brew_groups[index]}" "$brew_bin" bundle install --no-upgrade --file="$repo/$file"
     fi
   done
   [[ "$action" == install ]] || return 0

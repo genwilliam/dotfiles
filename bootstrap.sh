@@ -10,6 +10,8 @@ Usage: ./bootstrap.sh [install|update|check|backup|restore ID|uninstall|reset] [
                     Default: shell,git,apps. Use all to select every module.
   --prompt NAME     auto (default), starship or p10k
   --replace         Install/update: move conflicts to a recoverable snapshot
+  --preferences FILE  Apply a validated subset of macOS preferences
+  --target PATH     Restrict configuration targets to this home-relative path (repeatable)
   --dry-run         Preview operations without writing
   --apply           Reset only: move existing configs and reset listed preferences
   -h, --help        Show usage
@@ -18,6 +20,7 @@ update reconciles config, installs missing tools, and fast-forwards selected
 app and plugin checkouts. Upgrade existing Homebrew packages separately.
 backup covers selected config paths and macOS keys, when selected.
 restore uses the snapshot ID printed by install, update, backup or reset.
+Use ./install.sh in a terminal for the installer, or --non-interactive to bypass it.
 reset previews shell, git, apps and macos by default. With --apply, it saves
 existing settings in a snapshot and clears those locations for a fresh install.
 HELP
@@ -48,6 +51,8 @@ prompt=auto
 dry=0
 replace=0
 apply_reset=0
+requested_targets=()
+preferences_file=
 while (( $# )); do
   case "$1" in
     --modules|--prompt)
@@ -56,6 +61,16 @@ while (( $# )); do
         --modules) modules=$2 ;;
         --prompt) prompt=$2 ;;
       esac
+      shift 2
+      ;;
+    --preferences)
+      (( $# >= 2 )) && [[ -n "$2" ]] || fail "--preferences requires a file path"
+      preferences_file=$2
+      shift 2
+      ;;
+    --target)
+      (( $# >= 2 )) && [[ -n "$2" ]] || fail "--target requires a home-relative path"
+      requested_targets+=("$2")
       shift 2
       ;;
     --dry-run) dry=1; shift ;;
@@ -71,6 +86,7 @@ if [[ "$action" == update ]]; then
   updating=1
   action=install
 fi
+(( ! ${#requested_targets[@]} )) || [[ "$action" == install ]] || fail "--target requires install or update"
 (( ! replace )) || [[ "$action" == install ]] || fail "--replace requires install or update"
 (( ! apply_reset )) || [[ "$action" == reset ]] || fail "--apply requires reset"
 if [[ "$action" == reset ]]; then
@@ -92,6 +108,10 @@ for module in "${selected[@]}"; do
 done
 if [[ ",$modules," == *,apps,* ]]; then
   modules="$modules,nvim,tmux,editorconfig,aria2,thefuck,adminrun"
+fi
+
+if [[ -n "$preferences_file" && ( "$action" != install || ",$modules," != *,macos,* ) ]]; then
+  fail "--preferences requires installing the macos module"
 fi
 
 [[ "$(uname -s)" == Darwin ]] || fail "macOS is required"
@@ -123,7 +143,7 @@ snapshot=
 locked=0
 clone_stage=
 problems=0
-sources=() targets=() changes=() app_updates=()
+sources=() targets=() target_modules=() changes=() app_updates=()
 
 ensure_snapshot() {
   [[ -z "$snapshot" ]] || return 0
@@ -171,6 +191,7 @@ prompt_source=zsh/zshrc
 [[ "$prompt" != p10k ]] || prompt_source=p10k/zshrc
 
 map_links
+filter_link_targets
 if [[ "$action" == restore ]]; then
   snapshot="$state/$id"
   parents_safe "$snapshot"

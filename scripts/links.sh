@@ -29,8 +29,37 @@ map_links() {
 
 add() {
   [[ ",$modules," == *",$1,"* ]] || return 0
+  target_modules+=("$1")
   sources+=("$2")
   targets+=("$3")
+}
+
+filter_link_targets() {
+  (( ${#requested_targets[@]} )) || return 0
+  local requested index found
+  local -a filtered_modules=() filtered_sources=() filtered_targets=()
+  for requested in "${requested_targets[@]}"; do
+    found=0
+    for index in "${!targets[@]}"; do
+      if [[ "${targets[index]}" == "$requested" ]]; then
+        found=1
+        break
+      fi
+    done
+    (( found )) || fail "target is outside the selected modules: $requested"
+  done
+  for index in "${!targets[@]}"; do
+    for requested in "${requested_targets[@]}"; do
+      [[ "${targets[index]}" == "$requested" ]] || continue
+      filtered_modules+=("${target_modules[index]}")
+      filtered_targets+=("${targets[index]}")
+      filtered_sources+=("${sources[index]}")
+      break
+    done
+  done
+  target_modules=("${filtered_modules[@]}")
+  sources=("${filtered_sources[@]}")
+  targets=("${filtered_targets[@]}")
 }
 
 present() { [[ -e "$1" || -L "$1" ]]; }
@@ -117,7 +146,8 @@ plan_links() {
     esac
   done
 
-  if [[ ",$modules," == *,tmux,* ]] && [[ "$action" == install || "$action" == check ]]; then
+  if [[ " ${targets[*]} " == *" .config/tmux "* ]] &&
+      [[ "$action" == install || "$action" == check ]]; then
     if present "$home/.tmux.conf"; then
       log "legacy ~/.tmux.conf takes precedence over XDG tmux configuration"
       if [[ "$action" == install ]] &&
