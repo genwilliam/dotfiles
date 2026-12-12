@@ -2,7 +2,44 @@
 
 [English](README.md) · [简体中文](README-cn.md)
 
-Personal development setup for Apple Silicon, tested on a MacBook Pro M4 with macOS 15.7.3. It uses the system Bash for deployment and Zsh for interactive sessions. The configuration supports Go, uv, NVM, mise, Starship, Powerlevel10k, Neovim with NvChad, and Oh my tmux.
+Personal development setup for Apple Silicon, tested on a Mac with macOS 15.7.3. It uses the system Bash for deployment and Zsh for interactive sessions. The configuration supports Go, uv, NVM, mise, Starship, Powerlevel10k, Neovim with NvChad, and Oh my tmux.
+
+## Interactive setup
+
+Open a terminal in the Git checkout or extracted archive:
+
+```sh
+./install.sh
+```
+
+Choose Simplified Chinese or English, then Starship or Powerlevel10k. Starship is the default on a fresh installation. The installer offers CLI formulae first, followed by casks, individual configuration links, and the Neovim and tmux checkouts. It then offers VS Code extensions, Shell plugins, and macOS preferences as separate optional stages. Each stage shows its inventory and asks whether you want the whole list.
+
+| Key                                | Action                                                       |
+| ---------------------------------- | ------------------------------------------------------------ |
+| `y` at the initial prompt          | Apply the whole displayed list                               |
+| Enter or `n` at the initial prompt | Open the multi-select menu                                   |
+| `j` / `k` or ↓ / ↑                 | Move through the menu                                        |
+| Space                              | Toggle the highlighted item                                  |
+| Enter in the menu                  | Apply the checked items. An empty selection skips the stage. |
+| `s` at the initial prompt          | Skip the stage                                               |
+| `q`                                | End setup. Completed stages stay applied.                    |
+
+For example, press Enter at the CLI prompt, highlight `fzf` and `neovim` with the arrow keys, and press Space on each. Press Enter to install those formulae before the cask prompt appears. Selecting `.zshrc` also selects `.zprofile`, `.zshrc.d`, and the chosen prompt configuration. If you choose Powerlevel10k and deploy `.zshrc`, the installer also deploys Oh My Zsh and the theme. In the checkout stage, you can select either `nvim` or `tmux` independently.
+
+Use Homebrew for formulae, casks, and VS Code extensions. If Homebrew is missing, install it first or skip those stages. The package choices come from the combined `Brewfile` and an optional machine-local `Brewfile.local`, and the installer preserves each cask's declared options. Homebrew can also install dependencies required by the selected packages. [Homebrew installation](https://brew.sh/)
+
+The macOS stage starts with `y` to apply all repository presets, `n` or Enter to choose individually, and `s` to skip the stage. For each preference, `1` clears the explicit override so macOS supplies the system default, `y` writes the repository preset, and `s` or Enter skips the setting. Other values are numbered from `2` onward. If the preset matches the known system default, both keys share one menu row. If a numeric option reaches `10`, type the full number and press Enter. Individual selections are applied after the stage.
+
+Preview the wizard, preview replacement of conflicts, or explicitly use scripted mode:
+
+```sh
+./install.sh --dry-run
+./install.sh --replace --dry-run
+./install.sh --replace
+./install.sh --non-interactive --dry-run
+```
+
+On a terminal, `./install.sh` starts the wizard regardless of where the project came from. Explicit actions and `--modules` retain scripted behavior. The wizard’s prompts and summaries follow the selected language. macOS authorization dialogs are localized by the system, and raw tool diagnostics are saved to a log if a phase fails. If the downloaded wrapper lacks its execute bit, run `bash install.sh` from the extracted directory.
 
 ## Start here
 
@@ -22,13 +59,13 @@ cd "$HOME/dotfiles"
 
 Choose the scenario that fits your machine:
 
-| Scenario | Preview | Apply |
-| --- | --- | --- |
-| Git, Neovim, and tmux are installed. Set up Shell, Git, and app configs. | `./install.sh --dry-run` | `./install.sh` |
-| Tools are installed. Set up all app configs. | `./install.sh --modules apps --dry-run` | `./install.sh --modules apps` |
-| Tools are installed. Set up only Neovim and tmux. | `./install.sh --modules nvim,tmux --dry-run` | `./install.sh --modules nvim,tmux` |
+| Scenario                                                                                | Preview                                                        | Apply                                                |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------- |
+| Git, Neovim, and tmux are installed. Set up Shell, Git, and app configs.                | `./install.sh --non-interactive --dry-run`                     | `./install.sh --non-interactive`                     |
+| Tools are installed. Set up all app configs.                                            | `./install.sh --modules apps --dry-run`                        | `./install.sh --modules apps`                        |
+| Tools are installed. Set up only Neovim and tmux.                                       | `./install.sh --modules nvim,tmux --dry-run`                   | `./install.sh --modules nvim,tmux`                   |
 | Homebrew is ready. Install the core tools and set up the usual development environment. | `./install.sh --modules shell,git,apps,brew,plugins --dry-run` | `./install.sh --modules shell,git,apps,brew,plugins` |
-| Set up every module, including optional packages and macOS preferences. | `./install.sh --modules all --dry-run` | `./install.sh --modules all` |
+| Set up every module, including optional packages and macOS preferences.                 | `./install.sh --modules all --dry-run`                         | `./install.sh --modules all`                         |
 
 If you selected the Homebrew module, make sure `brew` is available first. Follow the official installation instructions and the shell setup printed by the installer, then run `brew --version`. [Homebrew installation](https://brew.sh/)
 
@@ -65,12 +102,12 @@ The installer checks Git and the executable for each selected app. Selecting `tm
 
 `install` keeps an existing valid checkout. `update` clones a missing checkout or pulls an existing one with fast-forward only. A dry run checks for local changes without pulling. If Git reports local edits, review them with `git -C "$HOME/.config/nvim" status --short` or `git -C "$HOME/.config/tmux/.tmux" status --short` and commit or stash the edits before retrying. The editable tmux file is outside its upstream checkout.
 
-| Configuration | Installed location |
-| --- | --- |
-| NvChad starter Git checkout | `~/.config/nvim` |
-| Oh my tmux Git checkout | `~/.config/tmux/.tmux` |
-| tmux entry point | `~/.config/tmux/tmux.conf`, a link to `.tmux/.tmux.conf` |
-| Editable tmux settings | `~/.config/tmux/tmux.conf.local`, copied from the upstream template |
+| Configuration               | Installed location                                                  |
+| --------------------------- | ------------------------------------------------------------------- |
+| NvChad starter Git checkout | `~/.config/nvim`                                                    |
+| Oh my tmux Git checkout     | `~/.config/tmux/.tmux`                                              |
+| tmux entry point            | `~/.config/tmux/tmux.conf`, a link to `.tmux/.tmux.conf`            |
+| Editable tmux settings      | `~/.config/tmux/tmux.conf.local`, copied from the upstream template |
 
 Run `nvim` once to initialize NvChad plugins. You can edit NvChad options in `lua/options.lua`, key mappings in `lua/mappings.lua`, and the tmux customization file with these commands:
 
@@ -122,17 +159,17 @@ git -C "$HOME/.config/tmux/.tmux" pull --ff-only
 
 Pass a comma-separated list to `--modules`. The default install, update, check, backup, and uninstall selection is `shell,git,apps`.
 
-| Module | Contents |
-| --- | --- |
-| `shell` | Zsh startup files, shell modules, and both prompt configs |
-| `git` | Global Git config, global ignore rules, and optional local identity |
-| `apps` | All six app modules below |
-| `nvim`, `tmux` | Independent upstream config checkouts |
-| `editorconfig`, `aria2`, `thefuck`, `adminrun` | Individual file or directory links |
-| `brew` | Core tools declared in `Brewfile` |
-| `optional` | Desktop apps, extra CLI tools, VS Code extensions, and `Brewfile.local` if present |
-| `plugins` | Oh My Zsh and its configured plugins, plus the Powerlevel10k theme when selected |
-| `macos` | Current-user macOS 15 preferences listed in `scripts/macos-settings.tsv` |
+| Module                                         | Contents                                                                           |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `shell`                                        | Zsh startup files, shell modules, and both prompt configs                          |
+| `git`                                          | Global Git config, global ignore rules, and optional local identity                |
+| `apps`                                         | All six app modules below                                                          |
+| `nvim`, `tmux`                                 | Independent upstream config checkouts                                              |
+| `editorconfig`, `aria2`, `thefuck`, `adminrun` | Individual file or directory links                                                 |
+| `brew`                                         | Core tools declared in `Brewfile`                                                  |
+| `optional`                                     | Desktop apps, extra CLI tools, VS Code extensions, and `Brewfile.local` if present |
+| `plugins`                                      | Oh My Zsh and its configured plugins, plus the Powerlevel10k theme when selected   |
+| `macos`                                        | Current-user macOS 15 preferences listed in `scripts/macos-settings.tsv`           |
 
 ```sh
 ./install.sh --modules shell,plugins --prompt p10k --dry-run
@@ -199,7 +236,7 @@ nvim Brewfile.local
 ./install.sh --modules optional
 ```
 
-Optional casks use `~/Applications` and require a checksum. These settings are declared in `Brewfile.optional` and work from any shell. For personal casks, customize the `cask_args` example in `Brewfile.local`. Review the optional list if it includes packages without a checksum.
+Optional casks use `~/Applications` and require a checksum. These settings are declared in the optional group in `Brewfile` and work from any shell. For personal casks, customize the `cask_args` example in `Brewfile.local`. Review the optional list if it includes packages without a checksum.
 
 Use Homebrew directly when you only want to upgrade one binary. Updating the tmux binary and updating its config are separate operations:
 
@@ -286,14 +323,14 @@ The `macos` wrapper runs `./bootstrap.sh install --modules macos`. Each preferen
 
 ## Repository layout
 
-| Path | Purpose |
-| --- | --- |
-| `install.sh`, `bootstrap.sh`, `reset.sh`, `macos` | Deployment and recovery commands |
-| `scripts/` | Link mappings, Git-based app deployment, macOS preference handling, and verification |
-| `Brewfile`, `Brewfile.optional` | Core and optional software inventories |
-| `zsh/`, `p10k/`, `git/` | Shell, prompt, and Git configuration |
-| `config/`, `bin/local/` | Starship, aria2, thefuck, and the `adminrun` command |
-| `examples/`, `tests/` | Local customization examples and deployment tests |
+| Path                                              | Purpose                                                                              |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `install.sh`, `bootstrap.sh`, `reset.sh`, `macos` | Deployment and recovery commands                                                     |
+| `scripts/`                                        | Link mappings, Git-based app deployment, macOS preference handling, and verification |
+| `Brewfile`, optional `Brewfile.local`             | Combined software inventory and machine-local additions                              |
+| `zsh/`, `p10k/`, `git/`                           | Shell, prompt, and Git configuration                                                 |
+| `config/`, `bin/local/`                           | Starship, aria2, thefuck, and the `adminrun` command                                 |
+| `examples/`, `tests/`                             | Local customization examples and deployment tests                                    |
 
 ## Troubleshooting and verification
 

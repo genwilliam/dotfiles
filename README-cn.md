@@ -2,7 +2,44 @@
 
 [English](README.md) · [简体中文](README-cn.md)
 
-适用于 Apple Silicon 的个人开发环境，已在搭载 macOS 15.7.3 的 MacBook Pro M4 上测试。部署脚本使用系统 Bash，交互终端使用 Zsh。配置涵盖 Go、uv、NVM、mise、Starship、Powerlevel10k、NvChad 和 Oh my tmux。
+适用于 Apple Silicon 的个人开发环境，已在搭载 macOS 15.7.3 的 Mac 上测试。部署脚本使用系统 Bash，交互终端使用 Zsh。配置涵盖 Go、uv、NVM、mise、Starship、Powerlevel10k、NvChad 和 Oh my tmux。
+
+## 交互安装
+
+在终端进入解压目录或 Git 工作副本：
+
+```sh
+./install.sh
+```
+
+先选择简体中文或英文，再选择 Starship 或 Powerlevel10k。全新安装默认选 Starship。安装器随后依序询问 CLI、Cask、配置链接、Neovim 和 tmux 仓库。随后还会分别询问是否设置 VS Code 扩展、Shell 插件和 macOS 偏好。每个阶段会先显示完整清单，再询问是否全选。
+
+| 按键                   | 操作                                         |
+| ---------------------- | -------------------------------------------- |
+| 询问全选时按 `y`       | 执行当前清单中的全部项目                     |
+| 询问全选时按回车或 `n` | 打开多选菜单                                 |
+| `j` / `k` 或 ↓ / ↑     | 移动到上一项或下一项                         |
+| 空格                   | 勾选或取消高亮项目                           |
+| 多选菜单中按回车       | 执行已勾选项目。如果没有勾选，则跳过本阶段。 |
+| 询问全选时按 `s`       | 跳过本阶段                                   |
+| `q`                    | 退出安装。之前已完成的阶段仍然有效。         |
+
+例如，在 CLI 阶段按回车进入多选，用方向键找到 `fzf` 和 `neovim`，分别按空格勾选，再按回车安装。安装完成后，才会显示 Cask 清单。选择 `.zshrc` 时会同时部署 `.zprofile`、`.zshrc.d` 和所选提示符的配置。选择 Powerlevel10k 并部署 `.zshrc` 时，安装器也会部署 Oh My Zsh 和主题。克隆阶段可只选 `nvim` 或 `tmux`。
+
+CLI、Cask 和 VS Code 扩展由 Homebrew 安装。如果还没有 Homebrew，请先安装，或跳过这些阶段。软件选项来自合并后的 `Brewfile` 和可选的机器本地清单 `Brewfile.local`，勾选 Cask 时会保留原清单里的安装参数。Homebrew 也会安装所选软件需要的依赖。[Homebrew 安装说明](https://brew.sh/)
+
+进入 macOS 偏好阶段后，按 `y` 应用全部项目预设，按 `n` 或回车逐项选择，按 `s` 跳过整个阶段。逐项选择时，按 `1` 清除显式覆盖并恢复 macOS 默认值，按 `y` 写入项目预设，按 `s` 或回车跳过该项。其他备选值从 `2` 起动态编号。已知系统默认与项目预设相同时，两个按键合并显示在同一行。出现编号 `10` 时，输入完整编号后按回车。逐项选择会在该阶段结束后统一应用。
+
+也可以预览交互安装、审阅冲突替换，或显式使用非交互模式：
+
+```sh
+./install.sh --dry-run
+./install.sh --replace --dry-run
+./install.sh --replace
+./install.sh --non-interactive --dry-run
+```
+
+在终端运行 `./install.sh` 默认进入向导，压缩包和 Git 工作副本都适用。显式操作或 `--modules` 仍可用于脚本自动化。向导的提示和摘要使用所选语言；系统授权对话框由 macOS 本地化，底层工具的原始错误会写入日志。如果解压后脚本缺少执行权限，可在解压目录运行 `bash install.sh`。
 
 ## 从这里开始
 
@@ -22,13 +59,13 @@ cd "$HOME/dotfiles"
 
 按你的情况选一组命令，先预览再执行：
 
-| 场景 | 预览 | 执行 |
-| --- | --- | --- |
-| Git、Neovim 和 tmux 已安装，需要配置 Shell、Git 和应用 | `./install.sh --dry-run` | `./install.sh` |
-| 工具齐全，需要配置所有应用 | `./install.sh --modules apps --dry-run` | `./install.sh --modules apps` |
-| 工具齐全，只配置 Neovim 和 tmux | `./install.sh --modules nvim,tmux --dry-run` | `./install.sh --modules nvim,tmux` |
-| Homebrew 已就绪，需要安装基础工具并搭建日常开发环境 | `./install.sh --modules shell,git,apps,brew,plugins --dry-run` | `./install.sh --modules shell,git,apps,brew,plugins` |
-| 需要部署全部模块，包括可选软件和 macOS 偏好 | `./install.sh --modules all --dry-run` | `./install.sh --modules all` |
+| 场景                                                   | 预览                                                           | 执行                                                 |
+| ------------------------------------------------------ | -------------------------------------------------------------- | ---------------------------------------------------- |
+| Git、Neovim 和 tmux 已安装，需要配置 Shell、Git 和应用 | `./install.sh --non-interactive --dry-run`                     | `./install.sh --non-interactive`                     |
+| 工具齐全，需要配置所有应用                             | `./install.sh --modules apps --dry-run`                        | `./install.sh --modules apps`                        |
+| 工具齐全，只配置 Neovim 和 tmux                        | `./install.sh --modules nvim,tmux --dry-run`                   | `./install.sh --modules nvim,tmux`                   |
+| Homebrew 已就绪，需要安装基础工具并搭建日常开发环境    | `./install.sh --modules shell,git,apps,brew,plugins --dry-run` | `./install.sh --modules shell,git,apps,brew,plugins` |
+| 需要部署全部模块，包括可选软件和 macOS 偏好            | `./install.sh --modules all --dry-run`                         | `./install.sh --modules all`                         |
 
 选择了 Homebrew 模块时，请先确认 `brew` 可用。按官方步骤安装，执行安装器打印的 Shell 初始化命令，再运行 `brew --version` 确认。[Homebrew 安装说明](https://brew.sh/)
 
@@ -65,12 +102,12 @@ tmux -V
 
 `install` 会保留已有的有效工作副本。`update` 会克隆缺失的仓库，或以仅快进方式更新已有仓库。预览会检查本地改动，但不会拉取远程更新。如果提示有本地改动，可用 `git -C "$HOME/.config/nvim" status --short` 或 `git -C "$HOME/.config/tmux/.tmux" status --short` 查看，提交或暂存改动后再试。tmux 的自定义文件位于上游仓库目录之外。
 
-| 配置 | 安装位置 |
-| --- | --- |
-| NvChad starter Git 工作副本 | `~/.config/nvim` |
-| Oh my tmux Git 工作副本 | `~/.config/tmux/.tmux` |
-| tmux 入口 | `~/.config/tmux/tmux.conf`，链接到 `.tmux/.tmux.conf` |
-| tmux 自定义配置 | `~/.config/tmux/tmux.conf.local`，从上游模板复制 |
+| 配置                        | 安装位置                                              |
+| --------------------------- | ----------------------------------------------------- |
+| NvChad starter Git 工作副本 | `~/.config/nvim`                                      |
+| Oh my tmux Git 工作副本     | `~/.config/tmux/.tmux`                                |
+| tmux 入口                   | `~/.config/tmux/tmux.conf`，链接到 `.tmux/.tmux.conf` |
+| tmux 自定义配置             | `~/.config/tmux/tmux.conf.local`，从上游模板复制      |
 
 首次运行 `nvim` 会初始化 NvChad 插件。之后可在 `lua/options.lua` 调整 Neovim 选项，在 `lua/mappings.lua` 修改快捷键，也可以直接编辑 tmux 的本机配置：
 
@@ -122,17 +159,17 @@ git -C "$HOME/.config/tmux/.tmux" pull --ff-only
 
 `--modules` 接受逗号分隔的模块名。安装、更新、检查、备份和卸载的默认模块是 `shell,git,apps`。
 
-| 模块 | 内容 |
-| --- | --- |
-| `shell` | Zsh 启动文件、交互配置和两套提示符配置 |
-| `git` | 全局 Git 配置、全局忽略规则和可选的本机身份 |
-| `apps` | 下列六个应用模块的组合 |
-| `nvim`、`tmux` | 可独立部署的上游配置仓库 |
-| `editorconfig`、`aria2`、`thefuck`、`adminrun` | 可独立部署的配置文件、目录或命令链接 |
-| `brew` | `Brewfile` 声明的基础工具 |
-| `optional` | 桌面应用、额外 CLI、VS Code 扩展，以及存在时的 `Brewfile.local` |
-| `plugins` | Oh My Zsh 及其插件，选择 Powerlevel10k 时也安装主题 |
-| `macos` | `scripts/macos-settings.tsv` 中列出的当前用户 macOS 15 偏好 |
+| 模块                                           | 内容                                                            |
+| ---------------------------------------------- | --------------------------------------------------------------- |
+| `shell`                                        | Zsh 启动文件、交互配置和两套提示符配置                          |
+| `git`                                          | 全局 Git 配置、全局忽略规则和可选的本机身份                     |
+| `apps`                                         | 下列六个应用模块的组合                                          |
+| `nvim`、`tmux`                                 | 可独立部署的上游配置仓库                                        |
+| `editorconfig`、`aria2`、`thefuck`、`adminrun` | 可独立部署的配置文件、目录或命令链接                            |
+| `brew`                                         | `Brewfile` 声明的基础工具                                       |
+| `optional`                                     | 桌面应用、额外 CLI、VS Code 扩展，以及存在时的 `Brewfile.local` |
+| `plugins`                                      | Oh My Zsh 及其插件，选择 Powerlevel10k 时也安装主题             |
+| `macos`                                        | `scripts/macos-settings.tsv` 中列出的当前用户 macOS 15 偏好     |
 
 ```sh
 ./install.sh --modules shell,plugins --prompt p10k --dry-run
@@ -199,7 +236,7 @@ nvim Brewfile.local
 ./install.sh --modules optional
 ```
 
-可选 cask 的安装目录是 `~/Applications`，并要求校验和。这些设置由 `Brewfile.optional` 声明，从不同 Shell 运行时同样生效。个人 cask 可参考 `Brewfile.local` 中的 `cask_args` 示例调整。如果某个可选软件没有校验和，请审阅可选清单。
+可选 cask 的安装目录是 `~/Applications`，并要求校验和。这些设置由 `Brewfile` 的可选分组声明，从不同 Shell 运行时同样生效。个人 cask 可参考 `Brewfile.local` 中的 `cask_args` 示例调整。如果某个可选软件没有校验和，请审阅可选清单。
 
 只升级一个可执行程序时，可以直接用 Homebrew。升级 tmux 程序与更新 tmux 配置是两个独立操作：
 
@@ -286,14 +323,14 @@ snapshot_id=snapshot.ABCDEFGH
 
 ## 仓库目录
 
-| 路径 | 用途 |
-| --- | --- |
-| `install.sh`、`bootstrap.sh`、`reset.sh`、`macos` | 部署与恢复命令 |
-| `scripts/` | 链接映射、应用 Git 克隆、macOS 偏好管理和检查 |
-| `Brewfile`、`Brewfile.optional` | 基础和可选软件清单 |
-| `zsh/`、`p10k/`、`git/` | Shell、提示符和 Git 配置 |
-| `config/`、`bin/local/` | Starship、aria2、thefuck 和 `adminrun` 命令 |
-| `examples/`、`tests/` | 本机自定义示例和部署测试 |
+| 路径                                              | 用途                                          |
+| ------------------------------------------------- | --------------------------------------------- |
+| `install.sh`、`bootstrap.sh`、`reset.sh`、`macos` | 部署与恢复命令                                |
+| `scripts/`                                        | 链接映射、应用 Git 克隆、macOS 偏好管理和检查 |
+| `Brewfile`、可选的 `Brewfile.local`               | 合并的软件清单和本机扩展项                    |
+| `zsh/`、`p10k/`、`git/`                           | Shell、提示符和 Git 配置                      |
+| `config/`、`bin/local/`                           | Starship、aria2、thefuck 和 `adminrun` 命令   |
+| `examples/`、`tests/`                             | 本机自定义示例和部署测试                      |
 
 ## 排查与验证
 
