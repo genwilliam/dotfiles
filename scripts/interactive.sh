@@ -50,10 +50,8 @@ done
 [[ "$(uname -s)" == Darwin ]] || fail '此安装器需要 macOS' 'macOS is required'
 (( EUID != 0 )) || fail '请使用普通用户运行安装器' 'Run the installer as your own user'
 
-# shellcheck source=scripts/links.sh
-source "$repo/scripts/links.sh"
-# shellcheck source=scripts/software.sh
-source "$repo/scripts/software.sh"
+# shellcheck source=scripts/installer-common.sh
+source "$repo/scripts/installer-common.sh"
 
 scratch=
 keep_scratch=0

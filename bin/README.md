@@ -4,7 +4,7 @@
 
 The `apps` module links `local/adminrun` into `~/.local/bin`. Use
 `./bootstrap.sh check --modules apps` from the repository root to verify
-the link. Add future commands to the explicit mapping in `scripts/links.sh`.
+the link. Add future commands to the explicit mapping in `scripts/installer-common.sh`.
 
 `adminrun <command> [args...]` forwards the arguments through the macOS
 administrator prompt. Use an absolute executable path for a program outside

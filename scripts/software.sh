@@ -1,21 +1,3 @@
-find_brew() {
-  local candidate
-  brew_bin=$(type -P brew || :)
-  [[ -z "$brew_bin" ]] || return 0
-  if [[ -n "${HOMEBREW_PREFIX:-}" && -x "$HOMEBREW_PREFIX/bin/brew" ]]; then
-    brew_bin="$HOMEBREW_PREFIX/bin/brew"
-    return 0
-  fi
-  # PATH takes precedence for nonstandard installations.
-  case "$(uname -m)" in
-    arm64) candidate=/opt/homebrew/bin/brew ;;
-    x86_64) candidate=/usr/local/bin/brew ;;
-    *) return 1 ;;
-  esac
-  [[ -x "$candidate" ]] || return 1
-  brew_bin="$candidate"
-}
-
 add_plugin() {
   clone_urls+=("https://github.com/$1.git")
   clone_paths+=("$2")

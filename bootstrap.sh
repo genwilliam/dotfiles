@@ -126,6 +126,8 @@ if [[ -n "${ZDOTDIR:-}" && "$ZDOTDIR" != "$HOME" && ",$modules," == *,shell,* ]]
   fail "ZDOTDIR overrides HOME; unset it before managing the shell module"
 fi
 
+# shellcheck source=scripts/installer-common.sh
+source "$repo/scripts/installer-common.sh"
 # shellcheck source=scripts/links.sh
 source "$repo/scripts/links.sh"
 # shellcheck source=scripts/software.sh
