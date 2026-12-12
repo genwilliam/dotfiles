@@ -1,0 +1,3 @@
+# Save as local/tmux.conf.local, then follow the README to link it.
+# You can copy the upstream-generated tmux.conf.local here as a starting point.
+# set -g history-limit 10000

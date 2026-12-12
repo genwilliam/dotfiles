@@ -15,9 +15,14 @@ plan_software() {
     brew_files+=(Brewfile)
     brew_groups+=(optional)
   fi
-  if [[ ",$modules," == *,optional,* && -f "$repo/Brewfile.local" ]]; then
-    brew_files+=(Brewfile.local)
-    brew_groups+=(all)
+  if [[ ",$modules," == *,optional,* ]]; then
+    if [[ -f "$repo/local/Brewfile.local" ]]; then
+      brew_files+=(local/Brewfile.local)
+      brew_groups+=(all)
+    elif [[ -f "$repo/Brewfile.local" ]]; then
+      brew_files+=(Brewfile.local)
+      brew_groups+=(all)
+    fi
   fi
   local file
   for file in "${brew_files[@]}"; do

@@ -1,4 +1,4 @@
-# Copy to ~/.zshrc.local or zsh/zshrc.d/env.local.zsh.
+# Save as local/zshrc.local and deploy the shell module.
 # This file loads before interactive plugins.
 # export NVM_AUTO_USE=0
 # Choose a prompt with ./install.sh --modules shell --prompt starship

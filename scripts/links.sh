@@ -50,8 +50,11 @@ link_matches() {
 
 managed_link() {
   link_matches "$1" "$2" && return 0
-  [[ "$1" == "$home/.zshrc" ]] || return 1
-  link_matches "$1" zsh/zshrc || link_matches "$1" p10k/zshrc
+  case "$1" in
+    "$home/.gitconfig.local") link_matches "$1" git/gitconfig.local ;;
+    "$home/.zshrc") link_matches "$1" zsh/zshrc || link_matches "$1" p10k/zshrc ;;
+    *) return 1 ;;
+  esac
 }
 
 plan_links() {
@@ -64,9 +67,14 @@ plan_links() {
     parents_safe "$dest"
     case "$action" in
       install|check)
-        if [[ "$source" == git/gitconfig.local ]] && ! present "$repo/$source"; then
-          continue
-        fi
+        case "$rel" in
+          .gitconfig.local|.zshrc.local)
+            if [[ ! -f "$repo/$source" ]]; then
+              if (( ${#requested_targets[@]} )); then fail "missing local configuration: $repo/$source"; fi
+              continue
+            fi
+            ;;
+        esac
         if [[ -n "$remote" ]]; then
           if app_config_ready "$rel" "$dest" "$remote"; then
             if (( updating )); then

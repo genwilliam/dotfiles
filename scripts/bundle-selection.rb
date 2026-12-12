@@ -61,12 +61,11 @@ abort "Invalid package selection arguments" unless %w[list render].include?(oper
 
 ENV["DOTFILES_BUNDLE_GROUP"] = "all"
 inventory = BundleSelection.new
-%w[Brewfile Brewfile.local].each do |name|
-  file = File.join(repo, name)
-  next if name == "Brewfile.local" && !File.file?(file)
-
-  inventory.read(file)
-end
+inventory.read(File.join(repo, "Brewfile"))
+local_file = %w[local/Brewfile.local Brewfile.local]
+  .map { |name| File.join(repo, name) }
+  .find { |file| File.file?(file) }
+inventory.read(local_file) if local_file
 if operation == "list"
   inventory.list(kind.to_sym)
 else

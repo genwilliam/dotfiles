@@ -26,7 +26,7 @@ Choose Simplified Chinese or English, then Starship or Powerlevel10k. Starship i
 
 For example, press Enter at the CLI prompt, highlight `fzf` and `neovim` with the arrow keys, and press Space on each. Press Enter to install those formulae before the cask prompt appears. Selecting `.zshrc` also selects `.zprofile`, `.zshrc.d`, and the chosen prompt configuration. If you choose Powerlevel10k and deploy `.zshrc`, the installer also deploys Oh My Zsh and the theme. In the checkout stage, you can select either `nvim` or `tmux` independently.
 
-Use Homebrew for formulae, casks, and VS Code extensions. If Homebrew is missing, install it first or skip those stages. The package choices come from the combined `Brewfile` and an optional machine-local `Brewfile.local`, and the installer preserves each cask's declared options. Homebrew can also install dependencies required by the selected packages. [Homebrew installation](https://brew.sh/)
+Use Homebrew for formulae, casks, and VS Code extensions. If Homebrew is missing, install it first or skip those stages. The package choices come from the combined `Brewfile` and an optional machine-local `local/Brewfile.local`, and the installer preserves each cask's declared options. Homebrew can also install dependencies required by the selected packages. [Homebrew installation](https://brew.sh/)
 
 The macOS stage starts with `y` to apply all repository presets, `n` or Enter to choose individually, and `s` to skip the stage. For each preference, `1` clears the explicit override so macOS supplies the system default, `y` writes the repository preset, and `s` or Enter skips the setting. Other values are numbered from `2` onward. If the preset matches the known system default, both keys share one menu row. If a numeric option reaches `10`, type the full number and press Enter. Individual selections are applied after the stage.
 
@@ -167,7 +167,7 @@ Pass a comma-separated list to `--modules`. The default install, update, check, 
 | `nvim`, `tmux`                                 | Independent upstream config checkouts                                              |
 | `editorconfig`, `aria2`, `thefuck`, `adminrun` | Individual file or directory links                                                 |
 | `brew`                                         | Core tools declared in `Brewfile`                                                  |
-| `optional`                                     | Desktop apps, extra CLI tools, VS Code extensions, and `Brewfile.local` if present |
+| `optional`                                     | Desktop apps, extra CLI tools, VS Code extensions, and `local/Brewfile.local` if present |
 | `plugins`                                      | Oh My Zsh and its configured plugins, plus the Powerlevel10k theme when selected   |
 | `macos`                                        | Current-user macOS 15 preferences listed in `scripts/macos-settings.tsv`           |
 
@@ -193,13 +193,23 @@ Examples of selecting individual configurations or updating plugins:
 
 ### Local identity, tool paths, and software
 
-These examples keep personal values outside shared configuration. `cp -i` asks before replacing an existing file.
+The checkout's `local/` directory contains tracked `.example` templates. Save your edited configuration under the same name with the `.example` suffix removed, such as `local/gitconfig.local`. Git ignores the resulting private file. The commands below copy each template first so the tracked examples stay available. Keep personal values in the suffix-free files.
+
+The Git and shell modules link `local/gitconfig.local` to `~/.gitconfig.local` and `local/zshrc.local` to `~/.zshrc.local` when the source files exist. Both prompts use the same Zsh override. The optional Homebrew stage reads `local/Brewfile.local` directly. Back up the files under `local/` privately if you want to move their contents to another machine. Deployment snapshots preserve the links.
+
+If you already have a regular `~/.gitconfig.local`, copy it into `local/`, review the dry-run, then allow the installer to back up and replace the home file with a link.
 
 ```sh
-cp -i examples/gitconfig.local.example "$HOME/.gitconfig.local"
-chmod 600 "$HOME/.gitconfig.local"
-git config --file "$HOME/.gitconfig.local" user.name "Your Name"
-git config --file "$HOME/.gitconfig.local" user.email "you@example.com"
+cp -i "$HOME/.gitconfig.local" local/gitconfig.local
+./install.sh --modules git --target .gitconfig.local --replace --dry-run
+./install.sh --modules git --target .gitconfig.local --replace
+```
+
+```sh
+cp -i local/gitconfig.local.example local/gitconfig.local
+chmod 600 local/gitconfig.local
+git config --file local/gitconfig.local user.name "Your Name"
+git config --file local/gitconfig.local user.email "you@example.com"
 ./install.sh --modules git
 git config --global --includes --get user.email
 ```
@@ -208,17 +218,20 @@ Git uses its usual editor selection, including `$VISUAL` and `$EDITOR`. To use a
 
 ```sh
 # Neovim
-git config --file "$HOME/.gitconfig.local" core.editor nvim
+git config --file local/gitconfig.local core.editor nvim
 
 # VS Code, with the code command installed
-git config --file "$HOME/.gitconfig.local" core.editor "code --wait"
+git config --file local/gitconfig.local core.editor "code --wait"
 ```
 
 ```sh
-cp -i examples/env.local.zsh.example "$HOME/.zshrc.local"
-nvim "$HOME/.zshrc.local"
+cp -i local/zshrc.local.example local/zshrc.local
+nvim local/zshrc.local
+./install.sh --modules shell
 exec /bin/zsh -l
 ```
+
+If the shell module is already installed and you add this file later, link it on its own with `./install.sh --modules shell --target .zshrc.local`.
 
 For example, put these lines in `~/.zshrc.local` to turn off automatic `.nvmrc` switching and add a user tool directory when present:
 
@@ -230,13 +243,25 @@ export NVM_AUTO_USE=0
 For personal Homebrew entries:
 
 ```sh
-cp -i examples/Brewfile.local.example Brewfile.local
-nvim Brewfile.local
+cp -i local/Brewfile.local.example local/Brewfile.local
+nvim local/Brewfile.local
 ./install.sh --modules optional --dry-run
 ./install.sh --modules optional
 ```
 
-Optional casks use `~/Applications` and require a checksum. These settings are declared in the optional group in `Brewfile` and work from any shell. For personal casks, customize the `cask_args` example in `Brewfile.local`. Review the optional list if it includes packages without a checksum.
+To keep your tmux overrides here too, run these commands after installing the tmux module. The original file is kept alongside the link as a backup.
+
+```sh
+tmux_config="$HOME/.config/tmux/tmux.conf.local"
+cp -i local/tmux.conf.local.example local/tmux.conf.local
+${EDITOR:-vi} local/tmux.conf.local
+[ -f local/tmux.conf.local ] && [ -f "$tmux_config" ] && [ ! -L "$tmux_config" ] &&
+  [ ! -e "$tmux_config.backup" ] && [ ! -L "$tmux_config.backup" ] &&
+  mv -i "$tmux_config" "$tmux_config.backup" &&
+  ln -s "$PWD/local/tmux.conf.local" "$tmux_config"
+```
+
+Optional casks use `~/Applications` and require a checksum. These settings are declared in the optional group in `Brewfile` and work from any shell. For personal casks, customize the `cask_args` example in `local/Brewfile.local`. Review the optional list if it includes packages without a checksum.
 
 Use Homebrew directly when you only want to upgrade one binary. Updating the tmux binary and updating its config are separate operations:
 
@@ -246,7 +271,7 @@ Use Homebrew directly when you only want to upgrade one binary. Updating the tmu
 brew upgrade tmux
 ```
 
-For example, add `brew "mise"` to `Brewfile.local` to include mise. In an existing project, run `nvm use` from a directory with a `.nvmrc`, or `uv sync` from a Python project with a `pyproject.toml`. To install the optional thefuck tool with its compatible Python version, run `uv tool install --python 3.11 thefuck`. If you use aria2, set `on-download-complete` in your aria2 config to the absolute path of `$HOME/.config/aria2/on-complete.sh`.
+For example, add `brew "mise"` to `local/Brewfile.local` to include mise. In an existing project, run `nvm use` from a directory with a `.nvmrc`, or `uv sync` from a Python project with a `pyproject.toml`. To install the optional thefuck tool with its compatible Python version, run `uv tool install --python 3.11 thefuck`. If you use aria2, set `on-download-complete` in your aria2 config to the absolute path of `$HOME/.config/aria2/on-complete.sh`.
 
 ## Update or migrate existing configuration
 
@@ -327,10 +352,11 @@ The `macos` wrapper runs `./bootstrap.sh install --modules macos`. Each preferen
 | ------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `install.sh`, `bootstrap.sh`, `reset.sh`, `macos` | Deployment and recovery commands                                                     |
 | `scripts/`                                        | Link mappings, Git-based app deployment, macOS preference handling, and verification |
-| `Brewfile`, optional `Brewfile.local`             | Combined software inventory and machine-local additions                              |
+| `Brewfile`, optional `local/Brewfile.local`             | Combined software inventory and machine-local additions                              |
 | `zsh/`, `p10k/`, `git/`                           | Shell, prompt, and Git configuration                                                 |
 | `config/`, `bin/local/`                           | Starship, aria2, thefuck, and the `adminrun` command                                 |
-| `examples/`, `tests/`                             | Local customization examples and deployment tests                                    |
+| `local/` | Tracked templates and Git-ignored private configuration |
+| `tests/` | Isolated deployment tests |
 
 ## Troubleshooting and verification
 

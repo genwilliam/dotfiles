@@ -10,7 +10,12 @@ map_links() {
   add shell p10k/p10k.zsh .p10k.zsh
   add git git/gitconfig .gitconfig
   add git git/gitignore_global .gitignore_global
-  add git git/gitconfig.local .gitconfig.local
+  if [[ ! -f "$repo/local/gitconfig.local" && -f "$repo/git/gitconfig.local" ]]; then
+    add git git/gitconfig.local .gitconfig.local
+  else
+    add git local/gitconfig.local .gitconfig.local
+  fi
+  add shell local/zshrc.local .zshrc.local
   add editorconfig editorconfig .editorconfig
   add tmux tmux .config/tmux
   add thefuck config/thefuck .config/thefuck
@@ -18,7 +23,6 @@ map_links() {
   add nvim nvim .config/nvim
   add adminrun bin/local/adminrun .local/bin/adminrun
   if [[ "$action" == backup || "$action" == reset || "$action" == restore ]]; then
-    add shell '' .zshrc.local
     add git '' .config/git/config
     add git '' .config/git/ignore
     add tmux tmux/tmux.conf .tmux.conf

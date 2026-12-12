@@ -509,4 +509,34 @@ reinstall_snapshot=$(snapshot_id)
 [[ $(defaults read com.apple.finder ShowPathbar) == true ]]
 [[ $(wc -l < "$fixture/brew.calls") == "$brew_calls" ]]
 
+# Existing home overrides become links only after an explicit replacement.
+private="$fixture/repo with spaces/local"
+reject "$installer" --modules shell --target .zshrc.local
+grep -q 'missing local configuration:' "$output"
+mkdir "$private"
+cp "$HOME/.gitconfig.local" "$private/gitconfig.local"
+cp "$HOME/.zshrc.local" "$private/zshrc.local"
+reject "$installer" --modules git,shell --target .gitconfig.local --target .zshrc.local
+"$installer" --modules git,shell --target .gitconfig.local --target .zshrc.local --replace --dry-run
+[[ ! -L "$HOME/.gitconfig.local" && ! -L "$HOME/.zshrc.local" ]]
+"$installer" --modules git,shell --target .gitconfig.local --target .zshrc.local --replace >"$output" 2>&1
+private_snapshot=$(snapshot_id)
+[[ $(readlink "$HOME/.gitconfig.local") == "$private/gitconfig.local" ]]
+[[ $(readlink "$HOME/.zshrc.local") == "$private/zshrc.local" ]]
+[[ $(/usr/bin/git config --global --includes user.email) == fixture@example.invalid ]]
+"$installer" --modules git,shell --target .gitconfig.local --target .zshrc.local >"$output" 2>&1
+[[ -z "$(snapshot_id)" ]]
+"$bootstrap" restore "$private_snapshot"
+[[ ! -L "$HOME/.gitconfig.local" && ! -L "$HOME/.zshrc.local" ]]
+cmp "$HOME/.gitconfig.local" "$private/gitconfig.local"
+cmp "$HOME/.zshrc.local" "$private/zshrc.local"
+
+printf 'brew "fixture-local-tool"\n' > "$private/Brewfile.local"
+printf 'brew "fixture-legacy-tool"\n' > "${private%/local}/Brewfile.local"
+"$bootstrap" check --modules optional
+grep -q '^all:--file=.*\/local\/Brewfile.local$' "$fixture/brew.groups"
+/usr/bin/ruby "${private%/local}/scripts/bundle-selection.rb" list brew "${private%/local}" >"$output"
+grep -qx 'fixture-local-tool' "$output"
+if grep -qx 'fixture-legacy-tool' "$output"; then fail "legacy Brewfile overrode local inventory"; fi
+
 printf 'PASS: temporary-home deployment, reset, recovery, Shell and mocked software/preferences\n'

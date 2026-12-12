@@ -9,11 +9,16 @@ __pycache__/
 *.pyo
 
 # Machine-local overrides -- never commit these.
-#   git/gitconfig.local      git identity (name/email)
-#   zsh/zshrc.d/env.local.zsh  per-machine environment
+/local/*
 *.local
 *.local.*
-!/examples/*.example
+
+# Only the shipped templates are tracked in local/.
+!/local/.gitkeep
+!/local/gitconfig.local.example
+!/local/zshrc.local.example
+!/local/Brewfile.local.example
+!/local/tmux.conf.local.example
 
 
 # Preserve local runtime data from older deployments outside Git.

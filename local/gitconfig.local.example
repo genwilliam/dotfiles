@@ -1,0 +1,4 @@
+# Save as local/gitconfig.local and deploy the git module.
+[user]
+  name = Your Name
+  email = you@example.invalid

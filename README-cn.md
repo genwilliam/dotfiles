@@ -26,7 +26,7 @@
 
 例如，在 CLI 阶段按回车进入多选，用方向键找到 `fzf` 和 `neovim`，分别按空格勾选，再按回车安装。安装完成后，才会显示 Cask 清单。选择 `.zshrc` 时会同时部署 `.zprofile`、`.zshrc.d` 和所选提示符的配置。选择 Powerlevel10k 并部署 `.zshrc` 时，安装器也会部署 Oh My Zsh 和主题。克隆阶段可只选 `nvim` 或 `tmux`。
 
-CLI、Cask 和 VS Code 扩展由 Homebrew 安装。如果还没有 Homebrew，请先安装，或跳过这些阶段。软件选项来自合并后的 `Brewfile` 和可选的机器本地清单 `Brewfile.local`，勾选 Cask 时会保留原清单里的安装参数。Homebrew 也会安装所选软件需要的依赖。[Homebrew 安装说明](https://brew.sh/)
+CLI、Cask 和 VS Code 扩展由 Homebrew 安装。如果还没有 Homebrew，请先安装，或跳过这些阶段。软件选项来自合并后的 `Brewfile` 和可选的机器本地清单 `local/Brewfile.local`，勾选 Cask 时会保留原清单里的安装参数。Homebrew 也会安装所选软件需要的依赖。[Homebrew 安装说明](https://brew.sh/)
 
 进入 macOS 偏好阶段后，按 `y` 应用全部项目预设，按 `n` 或回车逐项选择，按 `s` 跳过整个阶段。逐项选择时，按 `1` 清除显式覆盖并恢复 macOS 默认值，按 `y` 写入项目预设，按 `s` 或回车跳过该项。其他备选值从 `2` 起动态编号。已知系统默认与项目预设相同时，两个按键合并显示在同一行。出现编号 `10` 时，输入完整编号后按回车。逐项选择会在该阶段结束后统一应用。
 
@@ -167,7 +167,7 @@ git -C "$HOME/.config/tmux/.tmux" pull --ff-only
 | `nvim`、`tmux`                                 | 可独立部署的上游配置仓库                                        |
 | `editorconfig`、`aria2`、`thefuck`、`adminrun` | 可独立部署的配置文件、目录或命令链接                            |
 | `brew`                                         | `Brewfile` 声明的基础工具                                       |
-| `optional`                                     | 桌面应用、额外 CLI、VS Code 扩展，以及存在时的 `Brewfile.local` |
+| `optional`                                     | 桌面应用、额外 CLI、VS Code 扩展，以及存在时的 `local/Brewfile.local` |
 | `plugins`                                      | Oh My Zsh 及其插件，选择 Powerlevel10k 时也安装主题             |
 | `macos`                                        | `scripts/macos-settings.tsv` 中列出的当前用户 macOS 15 偏好     |
 
@@ -193,13 +193,23 @@ git -C "$HOME/.config/tmux/.tmux" pull --ff-only
 
 ### 设置本机身份、工具路径和软件清单
 
-可以用以下示例把个人配置放在共享文件之外。`cp -i` 遇到已有文件时会询问是否覆盖。
+仓库的 `local/` 目录包含随仓库分发的 `.example` 模板。将编辑后的配置保存为去掉 `.example` 后缀的同名文件，例如 `local/gitconfig.local`。Git 会忽略生成的私人文件。下面的命令先复制模板再编辑，方便保留原始模板。请只在去掉后缀的文件中填写个人信息。
+
+Git 和 Shell 模块会在源文件存在时，把 `local/gitconfig.local` 和 `local/zshrc.local` 分别链接到 `~/.gitconfig.local` 和 `~/.zshrc.local`。两个 Shell 提示符共用同一份覆盖文件。Homebrew 可选阶段直接读取 `local/Brewfile.local`。如需换机，单独备份 `local/` 中的文件内容。部署快照保留这些符号链接。
+
+如果已有普通文件 `~/.gitconfig.local`，先复制到 `local/`，再预览并允许安装器备份原文件、创建链接。
 
 ```sh
-cp -i examples/gitconfig.local.example "$HOME/.gitconfig.local"
-chmod 600 "$HOME/.gitconfig.local"
-git config --file "$HOME/.gitconfig.local" user.name "Your Name"
-git config --file "$HOME/.gitconfig.local" user.email "you@example.com"
+cp -i "$HOME/.gitconfig.local" local/gitconfig.local
+./install.sh --modules git --target .gitconfig.local --replace --dry-run
+./install.sh --modules git --target .gitconfig.local --replace
+```
+
+```sh
+cp -i local/gitconfig.local.example local/gitconfig.local
+chmod 600 local/gitconfig.local
+git config --file local/gitconfig.local user.name "Your Name"
+git config --file local/gitconfig.local user.email "you@example.com"
 ./install.sh --modules git
 git config --global --includes --get user.email
 ```
@@ -208,17 +218,20 @@ Git 沿用自己的编辑器选择规则，包括 `$VISUAL` 和 `$EDITOR`。如�
 
 ```sh
 # Neovim
-git config --file "$HOME/.gitconfig.local" core.editor nvim
+git config --file local/gitconfig.local core.editor nvim
 
 # VS Code, with the code command installed
-git config --file "$HOME/.gitconfig.local" core.editor "code --wait"
+git config --file local/gitconfig.local core.editor "code --wait"
 ```
 
 ```sh
-cp -i examples/env.local.zsh.example "$HOME/.zshrc.local"
-nvim "$HOME/.zshrc.local"
+cp -i local/zshrc.local.example local/zshrc.local
+nvim local/zshrc.local
+./install.sh --modules shell
 exec /bin/zsh -l
 ```
+
+如果 Shell 模块已经安装，之后才新增此文件，可以单独运行 `./install.sh --modules shell --target .zshrc.local` 创建链接。
 
 例如，在 `~/.zshrc.local` 添加以下两行，关闭基于 `.nvmrc` 的自动切换，并在目录存在时将个人工具加入 PATH：
 
@@ -230,13 +243,25 @@ export NVM_AUTO_USE=0
 要配置个人 Homebrew 清单：
 
 ```sh
-cp -i examples/Brewfile.local.example Brewfile.local
-nvim Brewfile.local
+cp -i local/Brewfile.local.example local/Brewfile.local
+nvim local/Brewfile.local
 ./install.sh --modules optional --dry-run
 ./install.sh --modules optional
 ```
 
-可选 cask 的安装目录是 `~/Applications`，并要求校验和。这些设置由 `Brewfile` 的可选分组声明，从不同 Shell 运行时同样生效。个人 cask 可参考 `Brewfile.local` 中的 `cask_args` 示例调整。如果某个可选软件没有校验和，请审阅可选清单。
+如果也想把 tmux 的个人设置保存在这里，安装 tmux 模块后运行以下命令。原文件会作为备份留在链接旁边。
+
+```sh
+tmux_config="$HOME/.config/tmux/tmux.conf.local"
+cp -i local/tmux.conf.local.example local/tmux.conf.local
+${EDITOR:-vi} local/tmux.conf.local
+[ -f local/tmux.conf.local ] && [ -f "$tmux_config" ] && [ ! -L "$tmux_config" ] &&
+  [ ! -e "$tmux_config.backup" ] && [ ! -L "$tmux_config.backup" ] &&
+  mv -i "$tmux_config" "$tmux_config.backup" &&
+  ln -s "$PWD/local/tmux.conf.local" "$tmux_config"
+```
+
+可选 cask 的安装目录是 `~/Applications`，并要求校验和。这些设置由 `Brewfile` 的可选分组声明，从不同 Shell 运行时同样生效。个人 cask 可参考 `local/Brewfile.local` 中的 `cask_args` 示例调整。如果某个可选软件没有校验和，请审阅可选清单。
 
 只升级一个可执行程序时，可以直接用 Homebrew。升级 tmux 程序与更新 tmux 配置是两个独立操作：
 
@@ -246,7 +271,7 @@ nvim Brewfile.local
 brew upgrade tmux
 ```
 
-例如，在 `Brewfile.local` 添加 `brew "mise"` 安装 mise。在有 `.nvmrc` 的项目目录运行 `nvm use`，在有 `pyproject.toml` 的 Python 项目目录运行 `uv sync`。需要 thefuck 时，可运行 `uv tool install --python 3.11 thefuck` 安装兼容版本。在 aria2 配置中，将 `on-download-complete` 设为 `$HOME/.config/aria2/on-complete.sh` 展开后的绝对路径，即可启用回调。
+例如，在 `local/Brewfile.local` 添加 `brew "mise"` 安装 mise。在有 `.nvmrc` 的项目目录运行 `nvm use`，在有 `pyproject.toml` 的 Python 项目目录运行 `uv sync`。需要 thefuck 时，可运行 `uv tool install --python 3.11 thefuck` 安装兼容版本。在 aria2 配置中，将 `on-download-complete` 设为 `$HOME/.config/aria2/on-complete.sh` 展开后的绝对路径，即可启用回调。
 
 ## 更新或迁移现有配置
 
@@ -327,10 +352,11 @@ snapshot_id=snapshot.ABCDEFGH
 | ------------------------------------------------- | --------------------------------------------- |
 | `install.sh`、`bootstrap.sh`、`reset.sh`、`macos` | 部署与恢复命令                                |
 | `scripts/`                                        | 链接映射、应用 Git 克隆、macOS 偏好管理和检查 |
-| `Brewfile`、可选的 `Brewfile.local`               | 合并的软件清单和本机扩展项                    |
+| `Brewfile`、可选的 `local/Brewfile.local`               | 合并的软件清单和本机扩展项                    |
 | `zsh/`、`p10k/`、`git/`                           | Shell、提示符和 Git 配置                      |
 | `config/`、`bin/local/`                           | Starship、aria2、thefuck 和 `adminrun` 命令   |
-| `examples/`、`tests/`                             | 本机自定义示例和部署测试                      |
+| `local/` | 随仓库分发的模板和由 Git 忽略的私人配置 |
+| `tests/` | 隔离部署测试 |
 
 ## 排查与验证
 
