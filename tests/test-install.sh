@@ -226,7 +226,8 @@ printf 'Message from configured editor\n' > "$1"
 MOCK
 chmod +x "$fixture/editor-stub"
 /usr/bin/git -C "$fixture/git-editor-test" init -q
-env -u GIT_EDITOR -u EDITOR VISUAL="$fixture/editor-stub" GIT_CONFIG_GLOBAL="$repo/git/gitconfig" \
+# Git ignores VISUAL when TERM is unset or dumb, as in headless CI.
+env -u GIT_EDITOR -u EDITOR TERM=xterm VISUAL="$fixture/editor-stub" GIT_CONFIG_GLOBAL="$repo/git/gitconfig" \
   /usr/bin/git -C "$fixture/git-editor-test" -c user.name=Fixture -c user.email=fixture@example.invalid \
   commit --allow-empty --quiet
 [[ $(/usr/bin/git -C "$fixture/git-editor-test" log -1 --format=%s) == 'Message from configured editor' ]]
