@@ -222,18 +222,74 @@ esac
     def test_interactive_dry_run_select_all(self):
         # A Git checkout uses the wizard by default, including dry-run.
         (self.repo / ".git").mkdir()
-        terminal = self.start("--dry-run")
+        existing = self.home / ".gitconfig"
+        existing.write_text("original config\n")
+        terminal = self.start("--dry-run", "--replace")
         self.open_english(terminal)
         for title in ("CLI tools", "Applications", "Configuration links", "Git checkouts"):
             terminal.expect(title)
             terminal.expect("Select all?")
             terminal.send(b"y")
-        terminal.expect("Visual Studio Code extensions")
-        terminal.expect("Select all?")
-        terminal.send(b"q")
+        terminal.expect(f"clone https://github.com/NvChad/starter -> {self.home}/.config/nvim")
+        for title in ("Visual Studio Code extensions", "Shell plugins"):
+            terminal.expect(title)
+            terminal.expect("Select all?")
+            terminal.send(b"s")
+        terminal.expect("y to apply all")
+        terminal.send(b"n\r")
+        terminal.expect("Select a number")
+        terminal.send(b"1")
+        terminal.expect("Select a number")
+        terminal.send(b"y")
+        count = sum(
+            bool(line.strip()) and not line.startswith("#")
+            for line in (self.repo / "scripts/macos-settings.tsv").read_text().splitlines()
+        )
+        terminal.send(b"s" * (count - 2))
+        terminal.expect("clear preference override [Finder] com.apple.finder ShowPathbar (system default)")
+        terminal.expect("set preference [Finder] com.apple.finder FXPreferredViewStyle (string) = icnv")
+        terminal.expect("Setup complete.")
         terminal.finish()
+        self.assertIn(f"link {self.home}/.gitconfig -> {self.repo}/git/gitconfig".encode(), terminal.output)
+        self.assertIn(f"move existing path to snapshot: {existing}".encode(), terminal.output)
         self.assertFalse(self.calls.exists())
-        self.assertEqual(list(self.home.iterdir()), [])
+        self.assertEqual(list(self.home.iterdir()), [existing])
+        self.assertEqual(existing.read_text(), "original config\n")
+        self.assertFalse(existing.is_symlink())
+
+    def test_failed_link_reports_snapshot_for_recovery(self):
+        existing = self.home / ".gitconfig"
+        existing.write_text("original config\n")
+        fake_ln = self.fixture / "mock/ln"
+        fake_ln.write_text(
+            '#!/bin/bash\n'
+            'if [[ "${@: -1}" == "$HOME/.gitconfig" ]]; then exit 1; fi\n'
+            'exec /bin/ln "$@"\n'
+        )
+        fake_ln.chmod(0o755)
+
+        self.env["TMPDIR"] = str(self.fixture)
+        terminal = self.start("--replace")
+        self.open_english(terminal)
+        for title in ("CLI tools", "Applications"):
+            terminal.expect(title)
+            terminal.expect("Select all?")
+            terminal.send(b"s")
+        terminal.expect("Configuration links")
+        terminal.expect("Select all?")
+        terminal.send(b"y")
+        terminal.expect("Snapshot ID: snapshot.")
+        terminal.expect("Preview recovery: ./bootstrap.sh restore snapshot.")
+        terminal.expect("Operation failed. Log:")
+        terminal.finish(status=1)
+        self.assertFalse(existing.exists())
+
+        snapshots = list((self.home / ".local/state/dotfiles").glob("snapshot.*"))
+        self.assertEqual(len(snapshots), 1)
+        self.assertIn(f"restore {snapshots[0].name} --dry-run".encode(), terminal.output)
+        subprocess.run([str(self.repo / "bootstrap.sh"), "restore", snapshots[0].name],
+                       env=self.env, check=True, capture_output=True)
+        self.assertEqual(existing.read_text(), "original config\n")
 
     def test_git_only_selection_with_custom_zdotdir(self):
         self.env["ZDOTDIR"] = str(self.home / "custom-zsh")
@@ -263,7 +319,8 @@ esac
 
     def test_chinese_p10k_and_individual_macos_options(self):
         (self.repo / ".git").mkdir()
-        terminal = self.start()
+        saved = self.fixture / "selected preferences.tsv"
+        terminal = self.start("--save-preferences", str(saved))
         terminal.expect("Setup language")
         terminal.expect("Select [2]:")
         terminal.send(b"1\r")
@@ -314,6 +371,12 @@ esac
         terminal.send(b"s" * (count - 11))
         terminal.expect("安装向导已完成。")
         terminal.finish()
+        self.assertEqual(saved.read_text().splitlines(), [
+            "Finder|com.apple.finder|ShowPathbar|absent|",
+            "Finder|com.apple.finder|FXPreferredViewStyle|string|clmv",
+            "Dock|com.apple.dock|orientation|string|bottom",
+        ])
+        self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
         self.assertNotIn(b"Select all?", terminal.output)
         self.assertNotIn(b"Setup complete.", terminal.output)
         self.assertEqual((self.home / ".zshrc").resolve(), self.repo / "p10k/zshrc")
@@ -348,6 +411,17 @@ esac
         self.assertIn("defaults write com.apple.finder FXPreferredViewStyle -string icnv", calls)
         self.assertIn("defaults write com.apple.dock orientation -string bottom", calls)
         self.assertIn("defaults write com.apple.menuextra.clock ShowDayOfWeek -bool true", calls)
+
+    def test_existing_preference_file_is_kept(self):
+        saved = self.fixture / "selected preferences.tsv"
+        saved.write_text("original selection\n")
+        terminal = self.start("--save-preferences", str(saved))
+        terminal.expect("Select [2]:")
+        terminal.send(b"\r")
+        terminal.expect("Preferences file already exists:")
+        terminal.finish(status=1)
+        self.assertEqual(saved.read_text(), "original selection\n")
+        self.assertFalse(self.calls.exists())
 
     def test_multi_digit_preference_and_invalid_choice(self):
         manifest = self.repo / "scripts/macos-settings.tsv"

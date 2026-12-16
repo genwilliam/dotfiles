@@ -10,7 +10,7 @@ Usage: ./bootstrap.sh [install|update|check|backup|restore ID|uninstall|reset] [
                     Default: shell,git,apps. Use all to select every module.
   --prompt NAME     auto (default), starship or p10k
   --replace         Install/update: move conflicts to a recoverable snapshot
-  --preferences FILE  Apply a validated subset of macOS preferences
+  --preferences FILE  Install or check a validated subset of macOS preferences
   --target PATH     Restrict configuration targets to this home-relative path (repeatable)
   --dry-run         Preview operations without writing
   --apply           Reset only: move existing configs and reset listed preferences
@@ -110,8 +110,8 @@ if [[ ",$modules," == *,apps,* ]]; then
   modules="$modules,nvim,tmux,editorconfig,aria2,thefuck,adminrun"
 fi
 
-if [[ -n "$preferences_file" && ( "$action" != install || ",$modules," != *,macos,* ) ]]; then
-  fail "--preferences requires installing the macos module"
+if [[ -n "$preferences_file" && ( ",$modules," != *,macos,* || ( "$action" != install && "$action" != check ) ) ]]; then
+  fail "--preferences requires install, update, or check with the macos module"
 fi
 
 [[ "$(uname -s)" == Darwin ]] || fail "macOS is required"

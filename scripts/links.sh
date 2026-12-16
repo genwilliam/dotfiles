@@ -144,8 +144,13 @@ apply_links() {
     source="${sources[index]}"
     remote=$(app_config_remote "$rel")
     parents_safe "$dest"
+    if (( dry )) && [[ "$action" == install ]] && present "$dest"; then
+      log "move existing path to snapshot: $dest"
+    fi
     if [[ "$action" == install && -n "$remote" ]]; then
       log "clone $remote -> $dest"
+    elif (( dry )) && [[ "$action" == install ]]; then
+      if [[ "$rel" != .tmux.conf ]]; then log "link $dest -> $repo/$source"; fi
     else
       log "$action $dest"
     fi

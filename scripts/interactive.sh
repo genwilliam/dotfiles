@@ -15,11 +15,17 @@ repo=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 bootstrap="$repo/bootstrap.sh"
 install_options=()
 dry=0
+save_preferences=
 prompt=
 while (( $# )); do
   case "$1" in
     --dry-run) dry=1; install_options+=("$1"); shift ;;
     --replace) install_options+=("$1"); shift ;;
+    --save-preferences)
+      [[ -n "${2:-}" ]] || fail '--save-preferences 需要文件路径' '--save-preferences requires a file path'
+      save_preferences=$2
+      shift 2
+      ;;
     --prompt)
       case "${2:-}" in
         auto|starship|p10k) prompt=$2; shift 2 ;;
@@ -27,7 +33,7 @@ while (( $# )); do
       esac
       ;;
     -h|--help)
-      printf '%s\n' 'Usage: ./install.sh [--dry-run] [--replace] [--prompt auto|starship|p10k]'
+      printf '%s\n' 'Usage: ./install.sh [--dry-run] [--replace] [--prompt auto|starship|p10k] [--save-preferences FILE]'
       exit 0
       ;;
     *) fail "未知的交互参数：$1" "Unknown interactive option: $1" ;;
@@ -46,6 +52,15 @@ while :; do
     *) printf 'Enter 1 or 2\n' ;;
   esac
 done
+
+if [[ -n "$save_preferences" ]]; then
+  (( ! dry )) || fail '预览模式无法保存偏好文件。' 'Dry-run cannot save a preferences file.'
+  [[ ! -e "$save_preferences" && ! -L "$save_preferences" ]] ||
+    fail "偏好文件已存在：$save_preferences" "Preferences file already exists: $save_preferences"
+  save_parent=$(dirname -- "$save_preferences")
+  [[ -d "$save_parent" && -w "$save_parent" ]] ||
+    fail "偏好文件的目录不可写：$save_parent" "Preferences directory is not writable: $save_parent"
+fi
 
 [[ "$(uname -s)" == Darwin ]] || fail '此安装器需要 macOS' 'macOS is required'
 (( EUID != 0 )) || fail '请使用普通用户运行安装器' 'Run the installer as your own user'
@@ -77,7 +92,7 @@ step_failed() {
 }
 
 run_step() {
-  local zh=$1 en=$2 output snapshot_id
+  local zh=$1 en=$2 output snapshot_id failed=0
   shift 2
   ensure_scratch
   output="$scratch/step.log"
@@ -86,10 +101,16 @@ run_step() {
   else
     notice "正在执行$zh" "Applying $en"
   fi
-  if ! "$@" >"$output" 2>&1; then step_failed "$output"; fi
+  if ! "$@" >"$output" 2>&1; then failed=1; fi
+  if (( dry )); then cat "$output"; fi
   while IFS= read -r snapshot_id; do
     notice "快照编号：$snapshot_id" "Snapshot ID: $snapshot_id"
-  done < <(sed -n 's/^\[dotfiles\] snapshot ID: //p' "$output")
+    if (( failed )); then
+      notice "预览恢复：./bootstrap.sh restore $snapshot_id --dry-run" \
+             "Preview recovery: ./bootstrap.sh restore $snapshot_id --dry-run"
+    fi
+  done < <(sed -n 's/^\[dotfiles\] snapshot ID: \(snapshot\.[[:alnum:]][[:alnum:]]*\)$/\1/p' "$output")
+  if (( failed )); then step_failed "$output"; fi
   notice "完成：$zh" "Done: $en"
 }
 
@@ -207,6 +228,20 @@ package_stage() {
   run_step "$zh" "$en" env HOMEBREW_NO_AUTO_UPDATE=1 "$brew_bin" bundle install --no-upgrade --file="$scratch/Brewfile"
 }
 
+apply_preference_selection() {
+  [[ -s "$scratch/preferences.tsv" ]] || return 0
+  run_step 'macOS 偏好' 'macOS preferences' "$bootstrap" install --modules macos \
+    --preferences "$scratch/preferences.tsv" "${install_options[@]}"
+  if [[ -n "$save_preferences" ]]; then
+    if ! (set -C; cat "$scratch/preferences.tsv" > "$save_preferences"); then
+      keep_scratch=1
+      fail "无法保存偏好到 $save_preferences。选择文件保留在 $scratch/preferences.tsv" \
+           "Could not save preferences to $save_preferences. Selections retained at $scratch/preferences.tsv"
+    fi
+    notice "偏好选择已保存：$save_preferences" "Saved preference selections: $save_preferences"
+  fi
+}
+
 preferences_stage() {
   local answer group domain key type value en_title zh_title en_preset zh_preset alternatives
   local option option_value en_label zh_label en_system zh_system system_value number total current=0
@@ -218,7 +253,10 @@ preferences_stage() {
     IFS= read -r answer || exit 130
     case "$answer" in
       y|Y)
-        run_step 'macOS 偏好' 'macOS preferences' "$bootstrap" install --modules macos "${install_options[@]}"
+        ensure_scratch
+        awk -F'|' '!/^#/ && NF >= 5 { print $1 "|" $2 "|" $3 "|" $4 "|" $5 }' \
+          "$repo/scripts/macos-settings.tsv" > "$scratch/preferences.tsv"
+        apply_preference_selection
         return
         ;;
       n|N|'') break ;;
@@ -282,10 +320,7 @@ preferences_stage() {
       printf '%s\n' "$(localized '请输入列表中的按键。' 'Enter a key from the list.')"
     done
   done 3< "$repo/scripts/macos-settings.tsv"
-  if [[ -s "$scratch/preferences.tsv" ]]; then
-    run_step 'macOS 偏好' 'macOS preferences' "$bootstrap" install --modules macos \
-      --preferences "$scratch/preferences.tsv" "${install_options[@]}"
-  fi
+  apply_preference_selection
 }
 
 choose_prompt

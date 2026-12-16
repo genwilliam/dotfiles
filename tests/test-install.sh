@@ -423,6 +423,19 @@ printf 'string\nprior\n' > "$fixture/expected"
 cmp "$fixture/expected" "$fixture/prefs/com.apple.finder/FXDefaultSearchScope"
 no_path "$fixture/prefs/com.apple.dock/largesize"
 
+# Match the selected values and absent overrides, leaving other keys out of the check.
+printf '%s\n' 'Finder|com.apple.finder|ShowPathbar|bool|false' > "$fixture/preference-selection"
+printf '%s' 'Dock|com.apple.dock|largesize|absent|' >> "$fixture/preference-selection"
+writes=$(wc -l < "$fixture/defaults.calls")
+"$bootstrap" check --modules macos --preferences "$fixture/preference-selection"
+[[ $(wc -l < "$fixture/defaults.calls") == "$writes" ]]
+defaults write com.apple.dock largesize -int 67
+reject "$bootstrap" check --modules macos --preferences "$fixture/preference-selection"
+grep -q 'preference differs: com.apple.dock largesize' "$output"
+reject "$bootstrap" check --modules macos --preferences "$fixture/unknown-preference"
+grep -q 'invalid macOS preference selection' "$output"
+defaults delete com.apple.dock largesize
+
 "$bootstrap" backup --modules macos >"$output" 2>&1
 explicit_pref_snapshot=$(snapshot_id)
 defaults write com.apple.dock largesize -int 70

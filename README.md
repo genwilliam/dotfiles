@@ -39,7 +39,19 @@ Preview the wizard, preview replacement of conflicts, or explicitly use scripted
 ./install.sh --non-interactive --dry-run
 ```
 
-On a terminal, `./install.sh` starts the wizard regardless of where the project came from. Explicit actions and `--modules` retain scripted behavior. The wizard’s prompts and summaries follow the selected language. macOS authorization dialogs are localized by the system, and raw tool diagnostics are saved to a log if a phase fails. If the downloaded wrapper lacks its execute bit, run `bash install.sh` from the extracted directory.
+On a terminal, `./install.sh` starts the wizard regardless of where the project came from. Explicit actions and `--modules` retain scripted behavior. The wizard’s prompts and summaries follow the selected language. macOS authorization dialogs are localized by the system. If a phase fails, the wizard shows the log path and any snapshot created by that phase. Use the displayed recovery preview to inspect the restore before applying it. If the downloaded wrapper lacks its execute bit, run `bash install.sh` from the extracted directory.
+
+The interactive dry-run displays the planned links, Git clones, snapshot moves, and macOS changes. Preference previews show the value to write or the override to clear. The wizard’s control prompts use the selected language, and the deployment details use the same output as the command-line installer.
+
+To save your macOS selections when applying them, provide a new file path. Use the same file to check or reapply the selected settings. Skipped preferences are omitted. A selection marked system default checks that the explicit override is absent.
+
+```sh
+./install.sh --save-preferences local/macos-preferences.tsv
+./bootstrap.sh check --modules macos --preferences local/macos-preferences.tsv
+./install.sh --modules macos --preferences local/macos-preferences.tsv --dry-run
+```
+
+A plain `check --modules macos` compares against repository presets. The save option requires a live installation and keeps any existing file at the destination.
 
 ## Start here
 

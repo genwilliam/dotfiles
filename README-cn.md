@@ -41,6 +41,20 @@ CLI、Cask 和 VS Code 扩展由 Homebrew 安装。如果还没有 Homebrew，�
 
 在终端运行 `./install.sh` 默认进入向导，压缩包和 Git 工作副本都适用。显式操作或 `--modules` 仍可用于脚本自动化。向导的提示和摘要使用所选语言；系统授权对话框由 macOS 本地化，底层工具的原始错误会写入日志。如果解压后脚本缺少执行权限，可在解压目录运行 `bash install.sh`。
 
+交互式预览会显示计划创建的链接、克隆的 Git 仓库、移入快照的文件，以及将写入的 macOS 偏好值或要清除的覆盖项。交互提示使用所选语言，部署明细与命令行安装器一致。
+
+应用 macOS 偏好时，可以指定一个新文件保存选择。之后可用同一份文件检查或预览重装。跳过的偏好不会写入文件。对于选择了系统默认的项目，检查会确认显式覆盖已清除。
+
+```sh
+./install.sh --save-preferences local/macos-preferences.tsv
+./bootstrap.sh check --modules macos --preferences local/macos-preferences.tsv
+./install.sh --modules macos --preferences local/macos-preferences.tsv --dry-run
+```
+
+直接运行 `check --modules macos` 会与仓库预设比较。保存选项需要实际应用配置，并保留目标路径中的已有文件。
+
+若某个安装阶段失败，向导会显示日志路径。该阶段已创建快照时，也会显示快照编号和恢复预览命令。
+
 ## 从这里开始
 
 全新的 Mac 可以先装命令行工具。已经装好 Command Line Tools 时，从 `git clone` 开始。已有仓库时，直接执行 `cd "$HOME/dotfiles"`，或者替换成你的仓库路径。建议以后固定使用该路径，因为部署的链接指向这里。

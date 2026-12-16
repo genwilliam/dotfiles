@@ -78,7 +78,7 @@ plan_preferences() {
   fi
   local group domain key type value record expected ready rel
   local listed='|'
-  while IFS='|' read -r group domain key type value _; do
+  while IFS='|' read -r group domain key type value _ || [[ -n "$group" ]]; do
     [[ -n "$group" && "$group" != \#* ]] || continue
     if [[ "$action" == reset ]]; then
       type=absent
@@ -147,6 +147,14 @@ apply_preferences() {
     key=${pref_keys[index]}
     type=${pref_types[index]}
     value=${pref_values[index]}
+    if (( dry )) && [[ "$action" == install ]]; then
+      if [[ "$type" == absent ]]; then
+        log "clear preference override [${pref_groups[index]}] $domain $key (system default)"
+      else
+        log "set preference [${pref_groups[index]}] $domain $key ($type) = $value"
+      fi
+      continue
+    fi
     log "$action preference [${pref_groups[index]}] $domain $key ($type)"
     (( ! dry )) || continue
 

@@ -4,6 +4,7 @@ repo=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 case "${1:-}" in
   '') exec /bin/bash "$repo/scripts/interactive.sh" ;;
+  --save-preferences) exec /bin/bash "$repo/scripts/interactive.sh" "$@" ;;
   --interactive)
     shift
     exec /bin/bash "$repo/scripts/interactive.sh" "$@"
