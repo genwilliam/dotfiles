@@ -243,6 +243,8 @@ nvim local/zshrc.local
 exec /bin/zsh -l
 ```
 
+Interactive shells use English for command-line messages. To use Simplified Chinese instead, uncomment `export LC_MESSAGES=zh_CN.UTF-8` in `local/zshrc.local` and open a new terminal.
+
 If the shell module is already installed and you add this file later, link it on its own with `./install.sh --modules shell --target .zshrc.local`.
 
 For example, put these lines in `~/.zshrc.local` to turn off automatic `.nvmrc` switching and add a user tool directory when present:

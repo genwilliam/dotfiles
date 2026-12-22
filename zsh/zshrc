@@ -42,6 +42,9 @@ _dotfiles_source() {
 
 _dotfiles_source "$ZSHRC_D/env.zsh"
 _dotfiles_source "$ZSHRC_D/env.local.zsh"
+# Default to English messages while keeping the other locale categories.
+unset LC_ALL LANGUAGE
+export LC_MESSAGES=en_US.UTF-8
 _dotfiles_source "$HOME/.zshrc.local"
 _dotfiles_source "$ZSHRC_D/plugins.zsh"
 

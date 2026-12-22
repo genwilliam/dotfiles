@@ -245,6 +245,8 @@ nvim local/zshrc.local
 exec /bin/zsh -l
 ```
 
+交互式终端默认使用英文命令行消息。要改用简体中文，在 `local/zshrc.local` 中取消 `export LC_MESSAGES=zh_CN.UTF-8` 的注释，再打开新终端。
+
 如果 Shell 模块已经安装，之后才新增此文件，可以单独运行 `./install.sh --modules shell --target .zshrc.local` 创建链接。
 
 例如，在 `~/.zshrc.local` 添加以下两行，关闭基于 `.nvmrc` 的自动切换，并在目录存在时将个人工具加入 PATH：
