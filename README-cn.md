@@ -277,7 +277,7 @@ ${EDITOR:-vi} local/tmux.conf.local
   ln -s "$PWD/local/tmux.conf.local" "$tmux_config"
 ```
 
-可选 cask 的安装目录是 `~/Applications`，并要求校验和。这些设置由 `Brewfile` 的可选分组声明，从不同 Shell 运行时同样生效。个人 cask 可参考 `local/Brewfile.local` 中的 `cask_args` 示例调整。如果某个可选软件没有校验和，请审阅可选清单。
+通过安装器或本仓库配置过的 Zsh 运行 `brew install --cask` 时，GUI 应用默认安装到 `~/Applications`。仓库自带的可选 cask 还要求校验和。使用厂商安装程序的 cask 可能采用厂商指定的位置。这些设置由 `Brewfile` 的可选分组声明，从不同 Shell 运行时同样生效。个人 cask 可参考 `local/Brewfile.local` 中的 `cask_args` 示例调整。如果某个可选软件没有校验和，请审阅可选清单。
 
 只升级一个可执行程序时，可以直接用 Homebrew。升级 tmux 程序与更新 tmux 配置是两个独立操作：
 

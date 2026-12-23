@@ -18,6 +18,10 @@ export OLLAMA_API_KEY="${OLLAMA_API_KEY:-ollama-local}"
 export HOMEBREW_UPDATE_TO_TAG=1
 export HOMEBREW_NO_ANALYTICS=1
 export HOMEBREW_NO_INSECURE_REDIRECT=1
+# Use a home-relative path so Homebrew can expand it without splitting spaces.
+if [[ " ${HOMEBREW_CASK_OPTS:-} " != *" --appdir="* ]]; then
+  export HOMEBREW_CASK_OPTS="--appdir=~/Applications${HOMEBREW_CASK_OPTS:+ $HOMEBREW_CASK_OPTS}"
+fi
 # brew end
 
 # zoxide begin

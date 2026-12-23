@@ -225,7 +225,9 @@ package_stage() {
   export PATH="${brew_bin%/*}:$PATH"
   /usr/bin/ruby "$repo/scripts/bundle-selection.rb" render "$kind" "$repo" "${selected_items[@]}" \
     > "$scratch/Brewfile" 2>"$scratch/inventory.log" || step_failed "$scratch/inventory.log"
-  run_step "$zh" "$en" env HOMEBREW_NO_AUTO_UPDATE=1 "$brew_bin" bundle install --no-upgrade --file="$scratch/Brewfile"
+  run_step "$zh" "$en" env HOMEBREW_NO_AUTO_UPDATE=1 \
+    "HOMEBREW_CASK_OPTS=--appdir=~/Applications${HOMEBREW_CASK_OPTS:+ $HOMEBREW_CASK_OPTS}" \
+    "$brew_bin" bundle install --no-upgrade --file="$scratch/Brewfile"
 }
 
 apply_preference_selection() {

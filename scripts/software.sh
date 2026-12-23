@@ -105,17 +105,17 @@ update_checkout() (
 
 apply_software() {
   [[ "$action" == install || "$action" == check ]] || return 0
-  local file index dest
+  local file index dest cask_options="--appdir=~/Applications${HOMEBREW_CASK_OPTS:+ $HOMEBREW_CASK_OPTS}"
   for index in "${!brew_files[@]}"; do
     file="${brew_files[index]}"
     if [[ "$action" == check ]]; then
       log "brew bundle check ($file: ${brew_groups[index]})"
       (( ! dry )) || continue
-      HOMEBREW_NO_AUTO_UPDATE=1 DOTFILES_BUNDLE_GROUP="${brew_groups[index]}" "$brew_bin" bundle check --file="$repo/$file"
+      HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_CASK_OPTS="$cask_options" DOTFILES_BUNDLE_GROUP="${brew_groups[index]}" "$brew_bin" bundle check --file="$repo/$file"
     else
       log "brew bundle --no-upgrade ($file: ${brew_groups[index]})"
       (( ! dry )) || continue
-      HOMEBREW_NO_AUTO_UPDATE=1 DOTFILES_BUNDLE_GROUP="${brew_groups[index]}" "$brew_bin" bundle install --no-upgrade --file="$repo/$file"
+      HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_CASK_OPTS="$cask_options" DOTFILES_BUNDLE_GROUP="${brew_groups[index]}" "$brew_bin" bundle install --no-upgrade --file="$repo/$file"
     fi
   done
   [[ "$action" == install ]] || return 0

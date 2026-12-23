@@ -275,7 +275,7 @@ ${EDITOR:-vi} local/tmux.conf.local
   ln -s "$PWD/local/tmux.conf.local" "$tmux_config"
 ```
 
-Optional casks use `~/Applications` and require a checksum. These settings are declared in the optional group in `Brewfile` and work from any shell. For personal casks, customize the `cask_args` example in `local/Brewfile.local`. Review the optional list if it includes packages without a checksum.
+GUI app casks default to `~/Applications` both in the installer and when running `brew install --cask` from the configured Zsh. The repository’s optional casks also require a checksum. Casks that run vendor installers can use vendor-defined destinations. These settings are declared in the optional group in `Brewfile` and work from any shell. For personal casks, customize the `cask_args` example in `local/Brewfile.local`. Review the optional list if it includes packages without a checksum.
 
 Use Homebrew directly when you only want to upgrade one binary. Updating the tmux binary and updating its config are separate operations:
 
